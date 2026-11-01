@@ -33,7 +33,6 @@ function getDefaultSettings() {
     saturation: DEFAULT_SATURATION,
     muteTabWhenNotPlaying: DEFAULT_MUTE_TAB_WHEN_NOT_PLAYING,
     killSoundEnabled: DEFAULT_KILL_SOUND_ENABLED,
-    doubleSpace: false,
     bindings,
     templates: [...BINDING_TEMPLATES] 
   };
@@ -97,10 +96,6 @@ function mergeSettings(stored) {
       ? stored.killSoundEnabled
       : defaults.killSoundEnabled;
 
-  const doubleSpace = typeof stored.doubleSpace === 'boolean'
-      ? stored.doubleSpace
-      : defaults.doubleSpace;
-
   return {
     pointerSize,
     pointerThickness,
@@ -110,7 +105,6 @@ function mergeSettings(stored) {
     saturation,
     muteTabWhenNotPlaying,
     killSoundEnabled,
-    doubleSpace,
     bindings,
     templates
   };

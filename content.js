@@ -23,19 +23,16 @@ const USERNAME_STORAGE_KEY = 'play-cs-extension-username';
 let playerUsername = null;
 const activeBindingHandlers = [];
 let crosshairContainer = null;
-let doubleSpaceEnabled = false;
 let muteTabWhenNotPlaying = false;
 let killSoundEnabled = true;
 let gameAudioAvailableSince = null;
 let notPlayingSince = null;
 let soundLowerTimer = null;
-let lastNativeSpaceDispatchAt = 0;
 let gameTabMuted = false;
 let tabMuteRequestInFlight = false;
 
 const GAME_AUDIO_READY_DELAY_MS = 1000;
 const SOUND_LOWER_DELAY_MS = 2000;
-const NATIVE_SPACE_COOLDOWN_MS = 150;
 
 function clearBindings() {
   for (const handler of activeBindingHandlers) {
@@ -98,7 +95,6 @@ function applySettings(settings) {
   applyBindings(settings);
   applyPointerStyle(settings);
   applyDisplayFilters(settings);
-  doubleSpaceEnabled = !!settings.doubleSpace;
   muteTabWhenNotPlaying = settings.muteTabWhenNotPlaying;
   killSoundEnabled = settings.killSoundEnabled;
   updateGameTabMuteState();
@@ -403,28 +399,3 @@ if (!detectPlayerUsername()) {
     }
   }, 1000);
 }
-
-// Global Double Space Macro Coordinator
-document.addEventListener('keydown', async (e) => {
-  if (!doubleSpaceEnabled) return;
-
-  // CRITICAL: Stop programmatic events from causing an infinite recursion crash loop
-  if (!e.isTrusted) return; 
-
-  // Guard: Avoid triggering simulated macros while typing in standard text inputs/chatboxes
-  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-
-  if (e.key === ' ' || e.code === 'Space') {
-    if (Date.now() - lastNativeSpaceDispatchAt < NATIVE_SPACE_COOLDOWN_MS) {
-      console.log('[CS Macro] Ignoring simulated space during native dispatch cooldown.');
-      return;
-    }
-
-    console.log('[CS Macro] Dispatching second physical space.');
-    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-    await sleep(30);
-    lastNativeSpaceDispatchAt = Date.now();
-    await sendNativeCommand('press_space');
-  }
-});
