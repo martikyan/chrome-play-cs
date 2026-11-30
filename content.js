@@ -30,6 +30,8 @@ let notPlayingSince = null;
 let soundLowerTimer = null;
 let gameTabMuted = false;
 let tabMuteRequestInFlight = false;
+let muteContextInvalidated = false;
+let gameTabMuteInterval = null;
 
 const GAME_AUDIO_READY_DELAY_MS = 1000;
 const SOUND_LOWER_DELAY_MS = 2000;
@@ -240,6 +242,8 @@ function updateCrosshairVisibility(gameAvailable) {
 }
 
 function updateGameTabMuteState() {
+  if (muteContextInvalidated) return;
+
   const gameAvailable = isGameAvailable();
   updateCrosshairVisibility(gameAvailable);
 
@@ -248,7 +252,9 @@ function updateGameTabMuteState() {
     notPlayingSince = null;
     clearTimeout(soundLowerTimer);
     soundLowerTimer = null;
-    void setGameTabMuted(false);
+    // Frames without a game must not undo another game frame's mute request.
+    // Only release a mute that this frame previously requested.
+    if (gameTabMuted) void setGameTabMuted(false);
 
     return;
   }
@@ -287,23 +293,46 @@ function updateGameTabMuteState() {
 }
 
 async function setGameTabMuted(muted) {
-  if (tabMuteRequestInFlight || gameTabMuted === muted) return;
+  if (muteContextInvalidated || tabMuteRequestInFlight) return;
 
   tabMuteRequestInFlight = true;
-  const response = await new Promise((resolve) => {
-    chrome.runtime.sendMessage({ command: 'set_tab_muted', muted }, resolve);
-  });
-  tabMuteRequestInFlight = false;
+  let response;
+  try {
+    response = await new Promise((resolve, reject) => {
+      chrome.runtime.sendMessage({ command: 'set_tab_muted', muted }, (result) => {
+        if (chrome.runtime.lastError) {
+          reject(new Error(chrome.runtime.lastError.message));
+        } else {
+          resolve(result);
+        }
+      });
+    });
+  } catch (error) {
+    if (/Extension context invalidated/i.test(error?.message || '')) {
+      muteContextInvalidated = true;
+      clearInterval(gameTabMuteInterval);
+      clearTimeout(soundLowerTimer);
+      soundLowerTimer = null;
+      console.warn('[CS Macro] Extension was reloaded or disabled. Refresh this game tab to reconnect audio controls.');
+      return;
+    }
+    console.error('[CS Macro] Could not update tab mute state:', error);
+    return;
+  } finally {
+    tabMuteRequestInFlight = false;
+  }
 
   if (!response?.ok) {
     console.error('[CS Macro] Could not update tab mute state:', response?.error || 'Unknown error');
     return;
   }
+  if (gameTabMuted !== muted) {
+    console.log(`[CS Macro] Game tab ${muted ? 'muted' : 'unmuted'}.`);
+  }
   gameTabMuted = muted;
-  console.log(`[CS Macro] Game tab ${muted ? 'muted' : 'unmuted'}.`);
 }
 
-setInterval(updateGameTabMuteState, 250);
+gameTabMuteInterval = setInterval(updateGameTabMuteState, 250);
 
 function startObservingDeaths(deathFeedContainer) {
   console.log('[CS Macro] Observer started on container:', deathFeedContainer);
