@@ -24,6 +24,8 @@
       .add-btn { width: 100%; padding: 8px; border-radius: 4px; border: none; background: #7dcea0; color: #1e1e24; font-weight: bold; cursor: pointer; margin-top: 5px; margin-bottom: 15px; }
       .add-btn:hover { background: #6ab78f; }
 
+      .display-help { font-size: 12px; color: #bbb; line-height: 1.4; margin: 5px 0 12px; }
+      .display-actions { display: flex; gap: 8px; }
       .binding-row { display: flex; gap: 6px; }
       .helper-status { font-size: 12px; color: #aaa; margin: -8px 0 14px; line-height: 1.35; }
       .helper-status.ok { color: #7dcea0; }
@@ -36,19 +38,34 @@
     <div id="helper-status" class="helper-status">Checking native helper…</div>
     <h3>Display Settings</h3>
     
+    <p class="display-help">Improve visibility in the game and servers menu. All zeros restores the original picture.</p>
     <div class="control-group">
-      <label>Brightness (%): <span id="brightness-val" class="value-display">100</span></label>
-      <input type="range" id="popup-brightness" min="0" max="300" step="1" />
+      <label for="popup-shadowDetail">Shadow detail: <span class="value-display"><span id="shadowDetail-val">0</span>%</span></label>
+      <input type="range" id="popup-shadowDetail" min="0" max="100" step="1" value="0" aria-describedby="shadowDetail-help" />
+      <p id="shadowDetail-help" class="display-help">Brighten near-black shades while keeping black black.</p>
     </div>
 
     <div class="control-group">
-      <label>Contrast (%): <span id="contrast-val" class="value-display">100</span></label>
-      <input type="range" id="popup-contrast" min="0" max="300" step="1" />
+      <label for="popup-highlightDetail">Highlight detail: <span class="value-display"><span id="highlightDetail-val">0</span>%</span></label>
+      <input type="range" id="popup-highlightDetail" min="0" max="100" step="1" value="0" aria-describedby="highlightDetail-help" />
+      <p id="highlightDetail-help" class="display-help">Separate near-white shades from pure white.</p>
     </div>
 
     <div class="control-group">
-      <label>Saturation (%): <span id="saturation-val" class="value-display">100</span></label>
-      <input type="range" id="popup-saturation" min="0" max="300" step="1" />
+      <label for="popup-darkColorSeparation">Dark blue/green separation: <span class="value-display"><span id="darkColorSeparation-val">0</span>%</span></label>
+      <input type="range" id="popup-darkColorSeparation" min="0" max="100" step="1" value="0" aria-describedby="darkColorSeparation-help" />
+      <p id="darkColorSeparation-help" class="display-help">Make dark blues brighter and bluer, and dark greens more distinct.</p>
+    </div>
+
+    <div class="control-group">
+      <label for="popup-midtoneMuting">Midtone muting: <span class="value-display"><span id="midtoneMuting-val">0</span>%</span></label>
+      <input type="range" id="popup-midtoneMuting" min="0" max="100" step="1" value="0" aria-describedby="midtoneMuting-help" />
+      <p id="midtoneMuting-help" class="display-help">Gently reduce color intensity in middle tones.</p>
+    </div>
+
+    <div class="display-actions">
+      <button id="visibility-preset" class="add-btn">Improve visibility</button>
+      <button id="reset-display" class="add-btn">Reset display</button>
     </div>
 
     <h3>Sound Settings</h3>

@@ -5,12 +5,11 @@ const thicknessVal = document.getElementById('thickness-val');
 const colorInput = document.getElementById('popup-color');
 const bindingsContainer = document.getElementById('bindings-container');
 
-const brightnessInput = document.getElementById('popup-brightness');
-const brightnessVal = document.getElementById('brightness-val');
-const contrastInput = document.getElementById('popup-contrast');
-const contrastVal = document.getElementById('contrast-val');
-const saturationInput = document.getElementById('popup-saturation');
-const saturationVal = document.getElementById('saturation-val');
+const displayControls = Object.keys(DISPLAY_DEFAULTS).map(key => ({
+  key,
+  input: document.getElementById(`popup-${key}`),
+  value: document.getElementById(`${key}-val`),
+}));
 const muteTabWhenNotPlayingInput = document.getElementById('popup-mute-tab-when-not-playing');
 const killSoundInput = document.getElementById('popup-kill-sound');
 
@@ -95,47 +94,51 @@ async function initPopup() {
 
   colorInput.value = settings.pointerColor;
 
-  brightnessInput.value = settings.brightness;
-  brightnessVal.textContent = settings.brightness;
-  
-  contrastInput.value = settings.contrast;
-  contrastVal.textContent = settings.contrast;
-  
-  saturationInput.value = settings.saturation;
-  saturationVal.textContent = settings.saturation;
+  const renderDisplayControls = (values) => {
+    for (const control of displayControls) {
+      control.input.value = values[control.key];
+      control.value.textContent = values[control.key];
+    }
+  };
+  renderDisplayControls(settings);
 
   muteTabWhenNotPlayingInput.checked = settings.muteTabWhenNotPlaying;
   killSoundInput.checked = settings.killSoundEnabled;
 
-  const updateSettings = async () => {
-    const currentSettings = await loadSettings(); 
-    
-    currentSettings.pointerSize = parseInt(sizeInput.value, 10);
-    currentSettings.pointerThickness = parseInt(thicknessInput.value, 10);
-    currentSettings.pointerColor = colorInput.value;
-    
-    currentSettings.brightness = parseInt(brightnessInput.value, 10);
-    currentSettings.contrast = parseInt(contrastInput.value, 10);
-    currentSettings.saturation = parseInt(saturationInput.value, 10);
-    currentSettings.muteTabWhenNotPlaying = muteTabWhenNotPlayingInput.checked;
-    currentSettings.killSoundEnabled = killSoundInput.checked;
-
-    sizeVal.textContent = currentSettings.pointerSize;
-    thicknessVal.textContent = currentSettings.pointerThickness;
-    brightnessVal.textContent = currentSettings.brightness;
-    contrastVal.textContent = currentSettings.contrast;
-    saturationVal.textContent = currentSettings.saturation;
-
-    await saveSettings(currentSettings);
+  // Serialize writes so a slow storage callback cannot restore older slider values.
+  let pendingSave = Promise.resolve();
+  const updateSettings = () => {
+    const changes = {
+      pointerSize: Number(sizeInput.value),
+      pointerThickness: Number(thicknessInput.value),
+      pointerColor: colorInput.value,
+      muteTabWhenNotPlaying: muteTabWhenNotPlayingInput.checked,
+      killSoundEnabled: killSoundInput.checked,
+      ...Object.fromEntries(displayControls.map(({ key, input }) => [key, Number(input.value)])),
+    };
+    sizeVal.textContent = changes.pointerSize;
+    thicknessVal.textContent = changes.pointerThickness;
+    for (const control of displayControls) control.value.textContent = changes[control.key];
+    pendingSave = pendingSave.then(async () => {
+      const currentSettings = await loadSettings();
+      await saveSettings({ ...currentSettings, ...changes });
+    }).catch(error => console.error('[CS Display] Could not save settings:', error));
+    return pendingSave;
   };
 
   sizeInput.addEventListener('input', updateSettings);
   thicknessInput.addEventListener('input', updateSettings);
   colorInput.addEventListener('input', updateSettings);
   
-  brightnessInput.addEventListener('input', updateSettings);
-  contrastInput.addEventListener('input', updateSettings);
-  saturationInput.addEventListener('input', updateSettings);
+  for (const control of displayControls) control.input.addEventListener('input', updateSettings);
+  document.getElementById('visibility-preset').addEventListener('click', () => {
+    renderDisplayControls(DISPLAY_VISIBILITY_PRESET);
+    void updateSettings();
+  });
+  document.getElementById('reset-display').addEventListener('click', () => {
+    renderDisplayControls(DISPLAY_DEFAULTS);
+    void updateSettings();
+  });
   muteTabWhenNotPlayingInput.addEventListener('change', updateSettings);
   killSoundInput.addEventListener('change', updateSettings);
 

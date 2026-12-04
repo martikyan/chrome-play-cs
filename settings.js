@@ -3,9 +3,24 @@ const SETTINGS_STORAGE_KEY = 'play-cs-extension-settings';
 const DEFAULT_POINTER_SIZE = 6;
 const DEFAULT_POINTER_THICKNESS = 1;
 const DEFAULT_POINTER_COLOR = '#8b0000';
-const DEFAULT_BRIGHTNESS = 100;
-const DEFAULT_CONTRAST = 100;
-const DEFAULT_SATURATION = 100;
+const DISPLAY_DEFAULTS = Object.freeze({
+  shadowDetail: 0,
+  highlightDetail: 0,
+  darkColorSeparation: 0,
+  midtoneMuting: 0,
+});
+const DISPLAY_VISIBILITY_PRESET = Object.freeze({
+  shadowDetail: 75,
+  highlightDetail: 75,
+  darkColorSeparation: 65,
+  midtoneMuting: 15,
+});
+
+function normalizeDisplaySettings(settings = {}) {
+  return Object.fromEntries(Object.entries(DISPLAY_DEFAULTS).map(([key, fallback]) => [
+    key, Number.isFinite(settings?.[key]) ? Math.max(0, Math.min(100, settings[key])) : fallback,
+  ]));
+}
 const DEFAULT_MUTE_TAB_WHEN_NOT_PLAYING = false;
 const DEFAULT_KILL_SOUND_ENABLED = true;
 
@@ -28,9 +43,7 @@ function getDefaultSettings() {
     pointerSize: DEFAULT_POINTER_SIZE,
     pointerThickness: DEFAULT_POINTER_THICKNESS,
     pointerColor: DEFAULT_POINTER_COLOR,
-    brightness: DEFAULT_BRIGHTNESS,
-    contrast: DEFAULT_CONTRAST,
-    saturation: DEFAULT_SATURATION,
+    ...DISPLAY_DEFAULTS,
     muteTabWhenNotPlaying: DEFAULT_MUTE_TAB_WHEN_NOT_PLAYING,
     killSoundEnabled: DEFAULT_KILL_SOUND_ENABLED,
     bindings,
@@ -76,18 +89,6 @@ function mergeSettings(stored) {
       ? stored.pointerColor
       : defaults.pointerColor;
 
-  const brightness = typeof stored.brightness === 'number' 
-      ? stored.brightness 
-      : defaults.brightness;
-
-  const contrast = typeof stored.contrast === 'number' 
-      ? stored.contrast 
-      : defaults.contrast;
-
-  const saturation = typeof stored.saturation === 'number' 
-      ? stored.saturation 
-      : defaults.saturation;
-
   const muteTabWhenNotPlaying = typeof stored.muteTabWhenNotPlaying === 'boolean'
       ? stored.muteTabWhenNotPlaying
       : defaults.muteTabWhenNotPlaying;
@@ -100,9 +101,7 @@ function mergeSettings(stored) {
     pointerSize,
     pointerThickness,
     pointerColor,
-    brightness,
-    contrast,
-    saturation,
+    ...normalizeDisplaySettings(stored),
     muteTabWhenNotPlaying,
     killSoundEnabled,
     bindings,
@@ -111,15 +110,22 @@ function mergeSettings(stored) {
 }
 
 function loadSettings() {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     chrome.storage.local.get(SETTINGS_STORAGE_KEY, (result) => {
+      if (chrome.runtime.lastError) {
+        reject(new Error(chrome.runtime.lastError.message));
+        return;
+      }
       resolve(mergeSettings(result[SETTINGS_STORAGE_KEY]));
     });
   });
 }
 
 function saveSettings(settings) {
-  return new Promise((resolve) => {
-    chrome.storage.local.set({ [SETTINGS_STORAGE_KEY]: settings }, resolve);
+  return new Promise((resolve, reject) => {
+    chrome.storage.local.set({ [SETTINGS_STORAGE_KEY]: settings }, () => {
+      if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
+      else resolve();
+    });
   });
 }

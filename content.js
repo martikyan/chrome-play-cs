@@ -80,19 +80,6 @@ function applyPointerStyle(settings) {
   vLine.style.backgroundColor = settings.pointerColor;
 }
 
-function applyDisplayFilters(settings) {
-  if (settings.brightness === 100 && settings.contrast === 100 && settings.saturation === 100) {
-    console.log('[CS Macro] No display filters applied (default settings). Restart required to fully reset.');
-    return;
-  }
-
-  console.log(`[CS Macro] Applying display filters: Brightness=${settings.brightness}%, Contrast=${settings.contrast}%, Saturation=${settings.saturation}%`);
-  const filterString = `brightness(${settings.brightness}%) contrast(${settings.contrast}%) saturate(${settings.saturation}%)`;
-  document.querySelectorAll('canvas, body, html').forEach(el => {
-    el.style.setProperty('filter', filterString, 'important');
-  });
-}
-
 function applySettings(settings) {
   applyBindings(settings);
   applyPointerStyle(settings);
@@ -105,14 +92,20 @@ function applySettings(settings) {
 function createCenterPointer() {
   crosshairContainer = document.createElement('div');
 
-  // Keep the pointer hidden until the game HUD is actually available. The
-  // content script also runs on the site's lobby and other non-game pages.
-  crosshairContainer.style.display = 'none';
+  // Paint above the document and fullscreen filters to preserve the chosen color.
+  crosshairContainer.popover = 'manual';
+  crosshairContainer.setAttribute('aria-hidden', 'true');
   crosshairContainer.style.position = 'fixed';
+  crosshairContainer.style.inset = 'auto';
   crosshairContainer.style.top = '50%';
   crosshairContainer.style.left = '50%';
-  crosshairContainer.style.transform = 'translate(-50%, -50%)';
-  crosshairContainer.style.zIndex = '999999';
+  crosshairContainer.style.width = '0';
+  crosshairContainer.style.height = '0';
+  crosshairContainer.style.margin = '0';
+  crosshairContainer.style.padding = '0';
+  crosshairContainer.style.border = '0';
+  crosshairContainer.style.background = 'transparent';
+  crosshairContainer.style.overflow = 'visible';
   crosshairContainer.style.pointerEvents = 'none';
   crosshairContainer.style.opacity = '0.9';
 
@@ -133,6 +126,12 @@ function createCenterPointer() {
   crosshairContainer.appendChild(hLine);
   crosshairContainer.appendChild(vLine);
   document.body.appendChild(crosshairContainer);
+
+  document.addEventListener('fullscreenchange', () => {
+    // Reopen the pointer above the new fullscreen element in the top layer.
+    crosshairContainer.hidePopover();
+    updateCrosshairVisibility(isGameAvailable());
+  });
 
   console.log('[CS Macro] Center pointer injected.');
 }
@@ -187,7 +186,7 @@ async function initExtension() {
   void sendNativeCommand('status');
 }
 
-initExtension();
+initExtension().catch(error => console.error('[CS Macro] Could not initialize extension:', error));
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local' || !changes[SETTINGS_STORAGE_KEY]) return;
@@ -235,10 +234,11 @@ function isGameAvailable() {
 function updateCrosshairVisibility(gameAvailable) {
   if (!crosshairContainer) return;
 
-  const display = gameAvailable ? 'block' : 'none';
-  if (crosshairContainer.style.display === display) return;
-
-  crosshairContainer.style.display = display;
+  if (gameAvailable && document.fullscreenElement?.tagName !== 'IFRAME') {
+    crosshairContainer.showPopover();
+  } else {
+    crosshairContainer.hidePopover();
+  }
 }
 
 function updateGameTabMuteState() {
