@@ -21,6 +21,7 @@ function gameFrame(settings = {}) {
     pendingStartupCommands: null,
     deadGameVolume: 10,
     killSound: { volume: 1 },
+    stopSoundAfterVipMessage: false,
     gameAudioAvailableSince: null,
     notPlayingSince: null,
     appliedDeadVolume: null,
@@ -167,4 +168,80 @@ test('death volume ignores the old checkbox and the kill sound uses its own volu
   updateAfter(2000);
   await flushVolume();
   assert.deepEqual(submitted, [';echo ready', ';volume 0']);
+});
+
+test('stopsound reacts once per matching chat message and ignores kill feed entries', () => {
+  const engineRequests = [];
+  const { mergeSettings } = runInNewContext(settingsSource + '\n({ mergeSettings })');
+  const { frame, input, submitted } = gameFrame({
+    chrome: { runtime: { async sendMessage(request) { engineRequests.push(request.command); } } },
+    Node: { ELEMENT_NODE: 1 },
+    STOP_SOUND_CHAT_MESSAGES: new Set(['h', 'haha', 'beback', 'goodbye', 'comeon', 'wow']),
+  });
+  frame.applySettings(mergeSettings());
+  const deathSelector = '.hud-deaths .hud-death';
+  const chatSelector = '.hud-chat-messages .hud-chat-message';
+  function hudRow(selector, fields) {
+    return {
+      nodeType: 1,
+      matches: selectors => selectors.split(', ').includes(selector),
+      closest(selectors) { return this.matches(selectors) ? this : null; },
+      querySelector: field => field in fields ? { textContent: fields[field] } : null,
+      querySelectorAll: () => [],
+    };
+  }
+  const death = (weapon, headshot = false) => hudRow(deathSelector, {
+    '.hud-death-weapon': weapon,
+    ...(headshot ? { '.hud-death-head': 'D' } : {}),
+  });
+  const chat = message => hudRow(chatSelector, { '.hud-chat-message-text': message });
+  const oldDeath = death('j');
+  const oldMessage = chat(':  h\n');
+  frame.document.querySelectorAll = selector => selector === deathSelector ? [oldDeath] : [oldMessage];
+  let onMutations;
+  frame.MutationObserver = class {
+    constructor(callback) { onMutations = callback; }
+    observe() {}
+  };
+  const hudAudio = source.slice(source.indexOf('async function requestStopSound()'),
+    source.indexOf("console.log('[CS Macro] Initializing player username detection"));
+  runInNewContext(hudAudio, frame);
+
+  function addRows(...rows) {
+    const wrapper = {
+      nodeType: 1,
+      matches: () => false,
+      closest: () => null,
+      querySelectorAll: () => rows,
+    };
+    onMutations([{ target: wrapper, addedNodes: [wrapper] }]);
+  }
+
+  const knifeHeadshot = death('j', true);
+  const message = chat(':  h\n');
+  addRows(oldDeath, oldMessage, death('r'), knifeHeadshot, death('r', true), death('j'),
+    message, chat(': hello'), chat(': H'), chat(': h; extra'), chat(': ;h'));
+  addRows(knifeHeadshot, message, chat(': h; \n'));
+  assert.deepEqual(engineRequests, []);
+  assert.deepEqual(submitted, [';stopsound', ';stopsound']);
+
+  for (const text of ['haha;', 'beback;', 'goodbye; ', 'comeon;', 'wow;']) {
+    addRows(chat(`: ${text}\n`));
+  }
+  assert.deepEqual(submitted.slice(2), Array(5).fill(';stopsound'));
+
+  input.value = 'draft';
+  addRows(chat(': h'));
+  assert.equal(input.value, 'draft');
+  assert.deepEqual(engineRequests, ['stop_game_sound']);
+
+  input.value = '';
+  frame.applySettings(mergeSettings({ stopSoundAfterVipMessage: false }));
+  const quietMessage = chat(': wow;');
+  addRows(quietMessage);
+  frame.applySettings(mergeSettings({ stopSoundAfterVipMessage: true }));
+  addRows(quietMessage);
+  assert.equal(submitted.length, 7);
+  addRows(chat(': wow;'));
+  assert.equal(submitted.length, 8);
 });

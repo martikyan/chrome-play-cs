@@ -27,6 +27,7 @@ let startupCommandText = null;
 let pendingStartupCommands = null;
 let deadGameVolume = DEFAULT_DEAD_GAME_VOLUME;
 let killSoundEnabled = true;
+let stopSoundAfterVipMessage = false;
 let gameAudioAvailableSince = null;
 let notPlayingSince = null;
 let appliedDeadVolume = null;
@@ -89,6 +90,7 @@ function applySettings(settings) {
   startupCommandText = settings.startupCommands;
   deadGameVolume = settings.deadGameVolume;
   killSoundEnabled = settings.killSoundEnabled;
+  stopSoundAfterVipMessage = settings.stopSoundAfterVipMessage;
   killSound.volume = settings.killSoundVolume / 100;
   updateGameState();
 }
@@ -196,8 +198,6 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local' || !changes[SETTINGS_STORAGE_KEY]) return;
   applySettings(mergeSettings(changes[SETTINGS_STORAGE_KEY].newValue));
 });
-
-console.log('[CS Macro] Initializing Death Feed Audio Monitor...');
 
 const soundUrl = chrome.runtime.getURL('nintendo_switch.mp3');
 console.log('[CS Macro] Sound URL resolved to:', soundUrl);
@@ -356,77 +356,61 @@ const gameStateInterval = setInterval(() => {
   else clearInterval(gameStateInterval);
 }, 250);
 
-function startObservingDeaths(deathFeedContainer) {
-  console.log('[CS Macro] Observer started on container:', deathFeedContainer);
+async function requestStopSound() {
+  try {
+    await chrome.runtime.sendMessage({ command: 'stop_game_sound' });
+  } catch (error) {
+    console.warn('[CS Macro] Could not send stopsound:', error);
+  }
+}
 
-  const observer = new MutationObserver((mutationsList) => {
-    for (const mutation of mutationsList) {
-      if (mutation.type === 'childList' && mutation.addedNodes.length > 0) {
-        console.log(`[CS Macro] Mutation detected: ${mutation.addedNodes.length} node(s) added.`);
+function observeHudAudio() {
+  const deathSelector = '.hud-deaths .hud-death';
+  const chatSelector = '.hud-chat-messages .hud-chat-message';
+  const rowSelector = `${deathSelector}, ${chatSelector}`;
+  const checkedKillers = new WeakSet(document.querySelectorAll(deathSelector));
+  const checkedMessages = new WeakSet([...document.querySelectorAll(chatSelector)]
+    .filter(row => row.querySelector('.hud-chat-message-text')?.textContent.trim()));
 
-        mutation.addedNodes.forEach((node) => {
-          if (node.nodeType === Node.ELEMENT_NODE) {
-            const snippet = node.outerHTML ? node.outerHTML.substring(0, 100) : 'Unknown Node';
-            console.log('[CS Macro] New element added:', snippet + '...');
+  const observer = new MutationObserver(mutations => {
+    const rows = new Set();
+    for (const mutation of mutations) {
+      const target = mutation.target.nodeType === Node.ELEMENT_NODE
+        ? mutation.target
+        : mutation.target.parentElement;
+      const targetRow = target?.closest(rowSelector);
+      if (targetRow) rows.add(targetRow);
+      for (const node of mutation.addedNodes) {
+        if (node.nodeType !== Node.ELEMENT_NODE) continue;
+        if (node.matches(rowSelector)) rows.add(node);
+        for (const row of node.querySelectorAll(rowSelector)) rows.add(row);
+      }
+    }
 
-            const killerElement = node.querySelector('.hud-death-killer');
-
-            if (killerElement) {
-              const killerName = killerElement.textContent.trim();
-              console.log(`[CS Macro] Found a killer: "${killerName}"`);
-
-              if (
-                killSoundEnabled &&
-                playerUsername &&
-                killerName.toLowerCase().includes(playerUsername.toLowerCase())
-              ) {
-                console.log(`[CS Macro] TARGET MATCHED: ${playerUsername}! Attempting to play sound...`);
-
-                killSound
-                  .play()
-                  .then(() => {
-                    console.log('[CS Macro] Sound played successfully.');
-                  })
-                  .catch((error) => {
-                    console.error('[CS Macro] Sound playback blocked or failed. Error:', error);
-                  });
-              } else {
-                console.log(`[CS Macro] Killer "${killerName}" is not the target. Ignoring.`);
-              }
-            } else {
-              console.log("[CS Macro] No '.hud-death-killer' found inside the added node.");
-            }
+    for (const row of rows) {
+      if (row.matches(deathSelector)) {
+        const killer = row.querySelector('.hud-death-killer')?.textContent.trim();
+        if (killer && !checkedKillers.has(row)) {
+          checkedKillers.add(row);
+          if (killSoundEnabled && playerUsername && killer.toLowerCase().includes(playerUsername.toLowerCase())) {
+            killSound.play().catch(error => console.error('[CS Macro] Kill sound playback failed:', error));
           }
-        });
+        }
+      } else if (row.matches(chatSelector) && !checkedMessages.has(row)) {
+        const message = row.querySelector('.hud-chat-message-text')?.textContent
+          .trim().replace(/^:\s*/, '').replace(/;$/, '').trimEnd();
+        if (!message) continue;
+        checkedMessages.add(row);
+        if (stopSoundAfterVipMessage && STOP_SOUND_CHAT_MESSAGES.has(message) && !submitGameCommand('stopsound', true)) {
+          void requestStopSound();
+        }
       }
     }
   });
-
-  observer.observe(deathFeedContainer, { childList: true, subtree: true });
-  console.log('[CS Macro] Observer is now actively watching for changes in the feed.');
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
 }
 
-let attempts = 0;
-const waitForDeathFeed = setInterval(() => {
-  attempts++;
-  const selector = 'body > div.hud-container > div.hud-deaths';
-  const deathFeedContainer = document.querySelector(selector);
-
-  if (deathFeedContainer) {
-    console.log(`[CS Macro] Success! Found death feed container after ${attempts} attempts.`);
-    clearInterval(waitForDeathFeed);
-    startObservingDeaths(deathFeedContainer);
-  } else {
-    if (attempts % 5 === 0) {
-      console.log(`[CS Macro] Still looking for death feed container... (Attempt ${attempts})`);
-    }
-
-    if (attempts > 120) {
-      console.warn('[CS Macro] Timed out waiting for death feed container. Are you in a match?');
-      clearInterval(waitForDeathFeed);
-    }
-  }
-}, 1000);
+observeHudAudio();
 
 console.log('[CS Macro] Initializing player username detection...');
 

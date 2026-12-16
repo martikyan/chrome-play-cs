@@ -39,13 +39,25 @@ function applyClientVolume(volume, readOnly) {
   }
 }
 
+function stopClientSound() {
+  const client = typeof Module === 'undefined' ? null : Module;
+  if (typeof client?.pfnClientCmd !== 'function') return { applied: false };
+  try {
+    client.pfnClientCmd('stopsound');
+    return { applied: true };
+  } catch {
+    return { applied: false };
+  }
+}
+
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   const changeVolume = request.command === 'set_game_volume';
-  if (!changeVolume && request.command !== 'set_display_filter') return;
+  const stopSound = request.command === 'stop_game_sound';
+  if (!changeVolume && !stopSound && request.command !== 'set_display_filter') return;
   const validValue = changeVolume
     ? Number.isFinite(request.volume) && request.volume >= 0 && request.volume <= 1 &&
       (request.readOnly === undefined || typeof request.readOnly === 'boolean')
-    : typeof request.enabled === 'boolean';
+    : stopSound || typeof request.enabled === 'boolean';
   if (!Number.isInteger(sender.tab?.id) || sender.tab.id < 0 ||
       !Number.isInteger(sender.frameId) || sender.frameId < 0 ||
       !isGameUrl(sender.url) || !validValue) {
@@ -64,12 +76,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     const target = { tabId: sender.tab.id };
     if (sender.documentId) target.documentIds = [sender.documentId];
     else target.frameIds = [sender.frameId];
-    if (changeVolume) {
+    if (changeVolume || stopSound) {
       chrome.scripting.executeScript({
         target,
         world: 'MAIN',
-        func: applyClientVolume,
-        args: [request.volume, request.readOnly === true],
+        func: stopSound ? stopClientSound : applyClientVolume,
+        args: stopSound ? [] : [request.volume, request.readOnly === true],
       }, results => {
         const error = chrome.runtime.lastError?.message;
         sendResponse(error ? { ok: false, error } : results?.[0]?.result);

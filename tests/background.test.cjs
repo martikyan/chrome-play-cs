@@ -7,7 +7,7 @@ function sendGameRequest(options = {}) {
   const gameUrl = 'https://game.play-cs.com/';
   const {
     enabled = true, frameUrl = gameUrl, tabUrl = gameUrl, pendingUrl,
-    tabId = 7, frameId = 2, documentId, error, volume, readOnly,
+    tabId = 7, frameId = 2, documentId, error, volume, readOnly, requestStopSound,
   } = options;
   let listener;
   let response;
@@ -33,7 +33,7 @@ function sendGameRequest(options = {}) {
     Module: { pfnClientCmd(command) { commands.push(command); } },
     CS_ENV: { my_cvars: { volume: '0.6' } },
   });
-  const request = volume === undefined
+  const request = requestStopSound ? { command: 'stop_game_sound' } : volume === undefined
     ? { command: 'set_display_filter', enabled }
     : { command: 'set_game_volume', volume, readOnly };
   listener(
@@ -55,6 +55,18 @@ test('display filters target the game document or its frame', () => {
   assert.equal(disabled.response.ok, true);
   assert.equal(disabled.injections[0].method, 'remove');
   assert.deepEqual([...disabled.injections[0].target.frameIds], [2]);
+});
+
+test('stopsound calls the engine in the requesting game document', () => {
+  const result = sendGameRequest({ requestStopSound: true, documentId: 'game' });
+  assert.deepEqual(result.commands, ['stopsound']);
+  assert.equal(result.injections[0].world, 'MAIN');
+  assert.deepEqual([...result.injections[0].target.documentIds], ['game']);
+  assert.equal(result.response.applied, true);
+
+  const rejected = sendGameRequest({ requestStopSound: true, frameUrl: 'https://example.com/' });
+  assert.deepEqual(rejected.commands, []);
+  assert.equal(rejected.response.ok, false);
 });
 
 test('display filters reject unrelated frames, tabs, and pending navigations', () => {

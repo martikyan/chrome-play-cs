@@ -24,6 +24,7 @@ function normalizeDisplaySettings(settings = {}) {
 const DEFAULT_DEAD_GAME_VOLUME = 10;
 const DEFAULT_KILL_SOUND_VOLUME = 100;
 const DEFAULT_KILL_SOUND_ENABLED = true;
+const DEFAULT_STOP_SOUND_AFTER_VIP_MESSAGE = true;
 
 function normalizeVolume(value, fallback) {
   return Number.isFinite(value) ? Math.round(Math.max(0, Math.min(100, value))) : fallback;
@@ -52,6 +53,7 @@ function getDefaultSettings() {
     startupCommands: '',
     deadGameVolume: DEFAULT_DEAD_GAME_VOLUME,
     killSoundEnabled: DEFAULT_KILL_SOUND_ENABLED,
+    stopSoundAfterVipMessage: DEFAULT_STOP_SOUND_AFTER_VIP_MESSAGE,
     killSoundVolume: DEFAULT_KILL_SOUND_VOLUME,
     bindings,
     templates: [...BINDING_TEMPLATES] 
@@ -108,6 +110,9 @@ function mergeSettings(stored) {
     startupCommands: typeof stored.startupCommands === 'string' ? stored.startupCommands : defaults.startupCommands,
     deadGameVolume: normalizeVolume(stored.deadGameVolume, defaults.deadGameVolume),
     killSoundEnabled,
+    stopSoundAfterVipMessage: typeof stored.stopSoundAfterVipMessage === 'boolean'
+      ? stored.stopSoundAfterVipMessage
+      : defaults.stopSoundAfterVipMessage,
     killSoundVolume: normalizeVolume(stored.killSoundVolume, defaults.killSoundVolume),
     bindings,
     templates

@@ -12,6 +12,7 @@ const displayControls = Object.keys(DISPLAY_DEFAULTS).map(key => ({
 }));
 const startupCommandsInput = document.getElementById('popup-startup-commands');
 const killSoundInput = document.getElementById('popup-kill-sound');
+const stopSoundAfterVipMessageInput = document.getElementById('popup-stop-sound-after-vip-message');
 const volumeControls = [
   { key: 'deadGameVolume', id: 'dead-game-volume' },
   { key: 'killSoundVolume', id: 'kill-sound-volume' },
@@ -112,6 +113,7 @@ async function initPopup() {
 
   startupCommandsInput.value = settings.startupCommands;
   killSoundInput.checked = settings.killSoundEnabled;
+  stopSoundAfterVipMessageInput.checked = settings.stopSoundAfterVipMessage;
   for (const control of volumeControls) {
     control.input.value = settings[control.key];
     control.value.textContent = settings[control.key];
@@ -126,6 +128,7 @@ async function initPopup() {
       pointerColor: colorInput.value,
       startupCommands: startupCommandsInput.value,
       killSoundEnabled: killSoundInput.checked,
+      stopSoundAfterVipMessage: stopSoundAfterVipMessageInput.checked,
       ...Object.fromEntries(volumeControls.map(({ key, input }) => [key, Number(input.value)])),
       ...Object.fromEntries(displayControls.map(({ key, input }) => [key, Number(input.value)])),
     };
@@ -156,6 +159,7 @@ async function initPopup() {
   startupCommandsInput.addEventListener('input', updateSettings);
   for (const control of volumeControls) control.input.addEventListener('input', updateSettings);
   killSoundInput.addEventListener('change', updateSettings);
+  stopSoundAfterVipMessageInput.addEventListener('change', updateSettings);
 
   await renderBindings();
 
