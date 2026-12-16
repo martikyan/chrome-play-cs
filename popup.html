@@ -36,6 +36,12 @@
   </head>
   <body>
     <div id="helper-status" class="helper-status">Checking native helper…</div>
+    <div class="control-group">
+      <label for="popup-startup-commands">Startup commands</label>
+      <input type="text" id="popup-startup-commands" placeholder="cl_showfps 1" spellcheck="false" aria-describedby="startup-commands-help" />
+      <p id="startup-commands-help" class="display-help">Separate commands with semicolons. They run once when the next game page is ready.</p>
+    </div>
+
     <h3>Display Settings</h3>
     
     <p class="display-help">Improve visibility in the game and servers menu. All zeros restores the original picture.</p>
@@ -72,16 +78,20 @@
 
     <div class="control-group">
       <label style="display: flex; align-items: center; justify-content: space-between;">
-        Kill sound:
+        Kill sound
         <input type="checkbox" id="popup-kill-sound" style="width: 18px; height: 18px; cursor: pointer;" />
       </label>
     </div>
 
     <div class="control-group">
-      <label style="display: flex; align-items: center; justify-content: space-between;">
-        Mute tab when not playing:
-        <input type="checkbox" id="popup-mute-tab-when-not-playing" style="width: 18px; height: 18px; cursor: pointer;" />
-      </label>
+      <label for="popup-kill-sound-volume">Kill sound volume <span class="value-display"><span id="kill-sound-volume-val">100</span>%</span></label>
+      <input type="range" id="popup-kill-sound-volume" min="0" max="100" step="1" value="100" />
+    </div>
+
+    <div class="control-group">
+      <label for="popup-dead-game-volume">Game volume when killed <span class="value-display"><span id="dead-game-volume-val">10</span>%</span></label>
+      <input type="range" id="popup-dead-game-volume" min="0" max="100" step="1" value="10" aria-describedby="dead-game-volume-help" />
+      <p id="dead-game-volume-help" class="display-help">Applies after two seconds out of play. Your game volume is restored on respawn.</p>
     </div>
 
     <h3>Crosshair Settings</h3>

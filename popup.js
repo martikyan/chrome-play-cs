@@ -10,8 +10,16 @@ const displayControls = Object.keys(DISPLAY_DEFAULTS).map(key => ({
   input: document.getElementById(`popup-${key}`),
   value: document.getElementById(`${key}-val`),
 }));
-const muteTabWhenNotPlayingInput = document.getElementById('popup-mute-tab-when-not-playing');
+const startupCommandsInput = document.getElementById('popup-startup-commands');
 const killSoundInput = document.getElementById('popup-kill-sound');
+const volumeControls = [
+  { key: 'deadGameVolume', id: 'dead-game-volume' },
+  { key: 'killSoundVolume', id: 'kill-sound-volume' },
+].map(({ key, id }) => ({
+  key,
+  input: document.getElementById(`popup-${id}`),
+  value: document.getElementById(`${id}-val`),
+}));
 
 const customNameInput = document.getElementById('custom-name');
 const customSequenceInput = document.getElementById('custom-sequence');
@@ -102,8 +110,12 @@ async function initPopup() {
   };
   renderDisplayControls(settings);
 
-  muteTabWhenNotPlayingInput.checked = settings.muteTabWhenNotPlaying;
+  startupCommandsInput.value = settings.startupCommands;
   killSoundInput.checked = settings.killSoundEnabled;
+  for (const control of volumeControls) {
+    control.input.value = settings[control.key];
+    control.value.textContent = settings[control.key];
+  }
 
   // Serialize writes so a slow storage callback cannot restore older slider values.
   let pendingSave = Promise.resolve();
@@ -112,13 +124,15 @@ async function initPopup() {
       pointerSize: Number(sizeInput.value),
       pointerThickness: Number(thicknessInput.value),
       pointerColor: colorInput.value,
-      muteTabWhenNotPlaying: muteTabWhenNotPlayingInput.checked,
+      startupCommands: startupCommandsInput.value,
       killSoundEnabled: killSoundInput.checked,
+      ...Object.fromEntries(volumeControls.map(({ key, input }) => [key, Number(input.value)])),
       ...Object.fromEntries(displayControls.map(({ key, input }) => [key, Number(input.value)])),
     };
     sizeVal.textContent = changes.pointerSize;
     thicknessVal.textContent = changes.pointerThickness;
     for (const control of displayControls) control.value.textContent = changes[control.key];
+    for (const control of volumeControls) control.value.textContent = changes[control.key];
     pendingSave = pendingSave.then(async () => {
       const currentSettings = await loadSettings();
       await saveSettings({ ...currentSettings, ...changes });
@@ -139,7 +153,8 @@ async function initPopup() {
     renderDisplayControls(DISPLAY_DEFAULTS);
     void updateSettings();
   });
-  muteTabWhenNotPlayingInput.addEventListener('change', updateSettings);
+  startupCommandsInput.addEventListener('input', updateSettings);
+  for (const control of volumeControls) control.input.addEventListener('input', updateSettings);
   killSoundInput.addEventListener('change', updateSettings);
 
   await renderBindings();

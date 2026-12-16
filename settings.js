@@ -21,8 +21,13 @@ function normalizeDisplaySettings(settings = {}) {
     key, Number.isFinite(settings?.[key]) ? Math.max(0, Math.min(100, settings[key])) : fallback,
   ]));
 }
-const DEFAULT_MUTE_TAB_WHEN_NOT_PLAYING = false;
+const DEFAULT_DEAD_GAME_VOLUME = 10;
+const DEFAULT_KILL_SOUND_VOLUME = 100;
 const DEFAULT_KILL_SOUND_ENABLED = true;
+
+function normalizeVolume(value, fallback) {
+  return Number.isFinite(value) ? Math.round(Math.max(0, Math.min(100, value))) : fallback;
+}
 
 // These serve as the baseline templates for first-time loads
 const BINDING_TEMPLATES = [
@@ -44,8 +49,10 @@ function getDefaultSettings() {
     pointerThickness: DEFAULT_POINTER_THICKNESS,
     pointerColor: DEFAULT_POINTER_COLOR,
     ...DISPLAY_DEFAULTS,
-    muteTabWhenNotPlaying: DEFAULT_MUTE_TAB_WHEN_NOT_PLAYING,
+    startupCommands: '',
+    deadGameVolume: DEFAULT_DEAD_GAME_VOLUME,
     killSoundEnabled: DEFAULT_KILL_SOUND_ENABLED,
+    killSoundVolume: DEFAULT_KILL_SOUND_VOLUME,
     bindings,
     templates: [...BINDING_TEMPLATES] 
   };
@@ -89,10 +96,6 @@ function mergeSettings(stored) {
       ? stored.pointerColor
       : defaults.pointerColor;
 
-  const muteTabWhenNotPlaying = typeof stored.muteTabWhenNotPlaying === 'boolean'
-      ? stored.muteTabWhenNotPlaying
-      : defaults.muteTabWhenNotPlaying;
-
   const killSoundEnabled = typeof stored.killSoundEnabled === 'boolean'
       ? stored.killSoundEnabled
       : defaults.killSoundEnabled;
@@ -102,8 +105,10 @@ function mergeSettings(stored) {
     pointerThickness,
     pointerColor,
     ...normalizeDisplaySettings(stored),
-    muteTabWhenNotPlaying,
+    startupCommands: typeof stored.startupCommands === 'string' ? stored.startupCommands : defaults.startupCommands,
+    deadGameVolume: normalizeVolume(stored.deadGameVolume, defaults.deadGameVolume),
     killSoundEnabled,
+    killSoundVolume: normalizeVolume(stored.killSoundVolume, defaults.killSoundVolume),
     bindings,
     templates
   };

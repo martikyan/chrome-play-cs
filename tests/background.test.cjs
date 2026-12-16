@@ -3,80 +3,98 @@ const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 
-function sendMute(options) {
-  const { tabUrl, frameUrl, muted, id, error, currentUrl, pendingUrl, actualMuted } = {
-    frameUrl: 'https://game.play-cs.com/', muted: true, id: 7, ...options,
-  };
+function sendGameRequest(options = {}) {
+  const gameUrl = 'https://game.play-cs.com/';
+  const {
+    enabled = true, frameUrl = gameUrl, tabUrl = gameUrl, pendingUrl,
+    tabId = 7, frameId = 2, documentId, error, volume, readOnly,
+  } = options;
   let listener;
   let response;
-  const updates = [];
+  const injections = [];
+  const commands = [];
   const chrome = {
     runtime: {
       onMessage: { addListener(callback) { listener = callback; } },
       lastError: error,
     },
-    tabs: {
-      get(tabId, callback) {
-        callback({ url: currentUrl === undefined ? tabUrl : currentUrl, pendingUrl, mutedInfo: { muted: actualMuted } });
-      },
-      update(tabId, properties, callback) {
-        updates.push({ tabId, muted: properties.muted });
-        callback();
+    tabs: { get(id, callback) { callback({ url: tabUrl, pendingUrl }); } },
+    scripting: {
+      insertCSS(injection, callback) { injections.push({ method: 'insert', ...injection }); callback(); },
+      removeCSS(injection, callback) { injections.push({ method: 'remove', ...injection }); callback(); },
+      executeScript(injection, callback) {
+        injections.push(injection);
+        callback([{ result: injection.func(...injection.args) }]);
       },
     },
   };
-  runInNewContext(readFileSync(require.resolve('../background.js'), 'utf8'), { chrome, URL });
-  listener({ command: 'set_tab_muted', muted }, { url: frameUrl, tab: { id, url: tabUrl } }, (value) => {
-    response = value;
+  runInNewContext(readFileSync(require.resolve('../background.js'), 'utf8'), {
+    chrome, URL,
+    Module: { pfnClientCmd(command) { commands.push(command); } },
+    CS_ENV: { my_cvars: { volume: '0.6' } },
   });
-  return { updates, response };
+  const request = volume === undefined
+    ? { command: 'set_display_filter', enabled }
+    : { command: 'set_game_volume', volume, readOnly };
+  listener(
+    request,
+    { url: frameUrl, tab: { id: tabId }, frameId, documentId },
+    value => { response = value; },
+  );
+  return { injections, response, commands };
 }
 
-test('embedded game frames cannot change unrelated tabs, including unmuting them', () => {
-  for (const muted of [true, false]) {
-    const result = sendMute({ tabUrl: 'https://example.com/', muted });
-    assert.deepEqual(result.updates, []);
-    assert.equal(result.response.ok, false);
+test('display filters target the game document or its frame', () => {
+  const enabled = sendGameRequest({ documentId: 'game-document' });
+  assert.equal(enabled.response.ok, true);
+  assert.equal(enabled.injections[0].method, 'insert');
+  assert.equal(enabled.injections[0].target.tabId, 7);
+  assert.deepEqual([...enabled.injections[0].target.documentIds], ['game-document']);
+
+  const disabled = sendGameRequest({ enabled: false });
+  assert.equal(disabled.response.ok, true);
+  assert.equal(disabled.injections[0].method, 'remove');
+  assert.deepEqual([...disabled.injections[0].target.frameIds], [2]);
+});
+
+test('display filters reject unrelated frames, tabs, and pending navigations', () => {
+  for (const options of [
+    { frameUrl: 'https://notplay-cs.com/' },
+    { tabUrl: 'https://example.com/' },
+    { pendingUrl: 'https://play-cs.com.example.com/' },
+    { tabId: -1 },
+    { frameId: '2' },
+    { enabled: 'true' },
+  ]) {
+    const { injections, response } = sendGameRequest(options);
+    assert.deepEqual(injections, []);
+    assert.equal(response.ok, false);
   }
 });
 
-test('game tabs can mute and unmute only their own sender tab', () => {
-  for (const tabUrl of ['https://play-cs.com/', 'http://game.play-cs.com/', 'https://cs-online.club/']) {
-    for (const muted of [true, false]) {
-      const result = sendMute({ tabUrl, frameUrl: tabUrl, muted });
-      assert.deepEqual(result.updates, [{ tabId: 7, muted }]);
-      assert.equal(result.response.ok, true);
-    }
+test('display filters report browser errors', () => {
+  const { injections, response } = sendGameRequest({ error: { message: 'Tab closed' } });
+  assert.deepEqual(injections, []);
+  assert.equal(response.ok, false);
+  assert.equal(response.error, 'Tab closed');
+});
+
+test('volume commands target the requesting game document and return its configured volume', () => {
+  const result = sendGameRequest({ volume: 0.1, documentId: 'game' });
+  assert.deepEqual(result.commands, ['volume 0.1']);
+  assert.equal(result.injections[0].world, 'MAIN');
+  assert.deepEqual([...result.injections[0].target.documentIds], ['game']);
+  assert.equal(result.response.configuredVolume, 0.6);
+  assert.equal(result.response.applied, true);
+
+  const read = sendGameRequest({ volume: 0.1, readOnly: true });
+  assert.deepEqual(read.commands, []);
+  assert.equal(read.response.configuredVolume, 0.6);
+  assert.equal(read.response.applied, false);
+
+  for (const options of [{ volume: '0.1' }, { volume: 2 }, { volume: 0.1, tabUrl: 'https://example.com/' }]) {
+    const rejected = sendGameRequest(options);
+    assert.deepEqual(rejected.injections, []);
+    assert.equal(rejected.response.ok, false);
   }
-});
-
-test('missing, misleading, and unsupported page URLs cannot control audio', () => {
-  for (const url of [undefined, 'invalid', 'https://notplay-cs.com/', 'https://play-cs.com.example.com/', 'file://play-cs.com/']) {
-    assert.deepEqual(sendMute({ tabUrl: url }).updates, []);
-    assert.deepEqual(sendMute({ tabUrl: 'https://play-cs.com/', frameUrl: url }).updates, []);
-  }
-});
-
-test('invalid tab IDs and mute values are rejected', () => {
-  for (const id of [undefined, -1, '7']) {
-    assert.deepEqual(sendMute({ tabUrl: 'https://play-cs.com/', id }).updates, []);
-  }
-  assert.deepEqual(sendMute({ tabUrl: 'https://play-cs.com/', muted: 'true' }).updates, []);
-});
-
-test('browser errors are returned to the content script', () => {
-  const result = sendMute({ tabUrl: 'https://play-cs.com/', error: { message: 'Tab closed' } });
-  assert.equal(result.response.ok, false);
-  assert.equal(result.response.error, 'Tab closed');
-});
-
-test('the live tab URL is used when the sender snapshot is missing or stale', () => {
-  assert.equal(sendMute({ currentUrl: 'https://play-cs.com/' }).response.ok, true);
-  assert.deepEqual(sendMute({ tabUrl: 'https://play-cs.com/', currentUrl: 'https://example.com/' }).updates, []);
-  assert.deepEqual(sendMute({ tabUrl: 'https://play-cs.com/', pendingUrl: 'https://example.com/' }).updates, []);
-});
-
-test('actual mute state avoids redundant writes and repairs external changes', () => {
-  assert.deepEqual(sendMute({ tabUrl: 'https://play-cs.com/', actualMuted: true }).updates, []);
-  assert.deepEqual(sendMute({ tabUrl: 'https://play-cs.com/', actualMuted: false }).updates, [{ tabId: 7, muted: true }]);
 });

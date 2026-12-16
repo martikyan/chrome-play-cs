@@ -23,18 +23,20 @@ const USERNAME_STORAGE_KEY = 'play-cs-extension-username';
 let playerUsername = null;
 const activeBindingHandlers = [];
 let crosshairContainer = null;
-let muteTabWhenNotPlaying = false;
+let startupCommandText = null;
+let pendingStartupCommands = null;
+let deadGameVolume = DEFAULT_DEAD_GAME_VOLUME;
 let killSoundEnabled = true;
 let gameAudioAvailableSince = null;
 let notPlayingSince = null;
-let soundLowerTimer = null;
-let gameTabMuted = false;
-let tabMuteRequestInFlight = false;
-let muteContextInvalidated = false;
-let gameTabMuteInterval = null;
+let appliedDeadVolume = null;
+let normalGameVolume = null;
+let gameVolumePending = false;
+let retryGameVolumeAfter = 0;
 
 const GAME_AUDIO_READY_DELAY_MS = 1000;
 const SOUND_LOWER_DELAY_MS = 2000;
+const DEFAULT_PLAYING_GAME_VOLUME = 0.7;
 
 function clearBindings() {
   for (const handler of activeBindingHandlers) {
@@ -84,9 +86,11 @@ function applySettings(settings) {
   applyBindings(settings);
   applyPointerStyle(settings);
   applyDisplayFilters(settings);
-  muteTabWhenNotPlaying = settings.muteTabWhenNotPlaying;
+  startupCommandText = settings.startupCommands;
+  deadGameVolume = settings.deadGameVolume;
   killSoundEnabled = settings.killSoundEnabled;
-  updateGameTabMuteState();
+  killSound.volume = settings.killSoundVolume / 100;
+  updateGameState();
 }
 
 function createCenterPointer() {
@@ -241,98 +245,116 @@ function updateCrosshairVisibility(gameAvailable) {
   }
 }
 
-function updateGameTabMuteState() {
-  if (muteContextInvalidated) return;
-
+function updateGameState() {
   const gameAvailable = isGameAvailable();
   updateCrosshairVisibility(gameAvailable);
-
-  if (!gameAvailable) {
+  const gameStillLoaded = gameAudioAvailableSince !== null &&
+    document.querySelector('.hud-container, .hud-message-input, canvas');
+  if (!gameAvailable && !gameStillLoaded) {
     gameAudioAvailableSince = null;
     notPlayingSince = null;
-    clearTimeout(soundLowerTimer);
-    soundLowerTimer = null;
-    // Frames without a game must not undo another game frame's mute request.
-    // Only release a mute that this frame previously requested.
-    if (gameTabMuted) void setGameTabMuted(false);
-
     return;
   }
 
-  if (gameAudioAvailableSince === null) {
-    gameAudioAvailableSince = Date.now();
-    return;
+  const now = Date.now();
+  gameAudioAvailableSince ??= now;
+  if (startupCommandText === null || now - gameAudioAvailableSince < GAME_AUDIO_READY_DELAY_MS) return;
+
+  pendingStartupCommands ??= splitStartupCommands(startupCommandText);
+  while (pendingStartupCommands.length > 0) {
+    if (!submitGameCommand(pendingStartupCommands[0])) break;
+    pendingStartupCommands.shift();
   }
 
-  if (Date.now() - gameAudioAvailableSince < GAME_AUDIO_READY_DELAY_MS) return;
-
-  const playing = isPlaying();
-  if (playing) {
+  const restoreVolume = gameAvailable && isPlaying();
+  if (restoreVolume) {
     notPlayingSince = null;
-    clearTimeout(soundLowerTimer);
-    soundLowerTimer = null;
-  } else if (notPlayingSince === null) {
-    notPlayingSince = Date.now();
-    soundLowerTimer = setTimeout(() => {
-      soundLowerTimer = null;
-      updateGameTabMuteState();
-    }, SOUND_LOWER_DELAY_MS);
-    return;
-  } else if (Date.now() - notPlayingSince < SOUND_LOWER_DELAY_MS) {
-    return;
+    if (appliedDeadVolume === null) return;
   } else {
-    clearTimeout(soundLowerTimer);
-    soundLowerTimer = null;
+    notPlayingSince ??= now;
+    if (now - notPlayingSince < SOUND_LOWER_DELAY_MS || appliedDeadVolume === deadGameVolume / 100) return;
   }
 
-  if (playing) {
-    void setGameTabMuted(false);
-  } else {
-    void setGameTabMuted(muteTabWhenNotPlaying);
+  if (!gameVolumePending && now >= retryGameVolumeAfter) {
+    const volume = restoreVolume ? normalGameVolume : deadGameVolume / 100;
+    void setGameVolume(volume, restoreVolume);
   }
 }
 
-async function setGameTabMuted(muted) {
-  if (muteContextInvalidated || tabMuteRequestInFlight) return;
-
-  tabMuteRequestInFlight = true;
-  let response;
+async function setGameVolume(volume, restoring) {
+  gameVolumePending = true;
   try {
-    response = await new Promise((resolve, reject) => {
-      chrome.runtime.sendMessage({ command: 'set_tab_muted', muted }, (result) => {
-        if (chrome.runtime.lastError) {
-          reject(new Error(chrome.runtime.lastError.message));
-        } else {
-          resolve(result);
-        }
-      });
-    });
-  } catch (error) {
-    if (/Extension context invalidated/i.test(error?.message || '')) {
-      muteContextInvalidated = true;
-      clearInterval(gameTabMuteInterval);
-      clearTimeout(soundLowerTimer);
-      soundLowerTimer = null;
-      console.warn('[CS Macro] Extension was reloaded or disabled. Refresh this game tab to reconnect audio controls.');
+    const previousVolume = !restoring && normalGameVolume === null
+      ? (await requestClientVolume(volume, true))?.configuredVolume
+      : normalGameVolume;
+    const chatHandled = submitGameCommand('volume ' + volume, true);
+    const response = chatHandled ? null : await requestClientVolume(volume, false);
+    if (!chatHandled && response?.applied !== true) {
+      retryGameVolumeAfter = Date.now() + GAME_AUDIO_READY_DELAY_MS;
       return;
     }
-    console.error('[CS Macro] Could not update tab mute state:', error);
-    return;
-  } finally {
-    tabMuteRequestInFlight = false;
-  }
 
-  if (!response?.ok) {
-    console.error('[CS Macro] Could not update tab mute state:', response?.error || 'Unknown error');
-    return;
+    if (restoring) {
+      appliedDeadVolume = null;
+      normalGameVolume = null;
+    } else {
+      normalGameVolume ??= previousVolume ?? response?.configuredVolume ?? DEFAULT_PLAYING_GAME_VOLUME;
+      appliedDeadVolume = volume;
+    }
+  } finally {
+    gameVolumePending = false;
   }
-  if (gameTabMuted !== muted) {
-    console.log(`[CS Macro] Game tab ${muted ? 'muted' : 'unmuted'}.`);
-  }
-  gameTabMuted = muted;
 }
 
-gameTabMuteInterval = setInterval(updateGameTabMuteState, 250);
+async function requestClientVolume(volume, readOnly) {
+  try {
+    return await chrome.runtime.sendMessage({ command: 'set_game_volume', volume, readOnly });
+  } catch {
+    return null;
+  }
+}
+
+function splitStartupCommands(text) {
+  const commands = [];
+  let start = 0;
+  let quoted = false;
+
+  for (let index = 0; index < text.length; index++) {
+    const character = text[index];
+    if (character === '\\' && quoted) {
+      index++;
+    } else if (character === '"') {
+      quoted = !quoted;
+    } else if (!quoted && character === ';') {
+      commands.push(text.slice(start, index).trim());
+      start = index + 1;
+    }
+  }
+
+  commands.push(text.slice(start).trim());
+  return commands.filter(Boolean);
+}
+
+function submitGameCommand(command, requireHandled = false) {
+  const input = document.querySelector('.hud-message-input input');
+  const form = input?.form;
+  if (!form || input.value !== '' || document.activeElement === input) return false;
+
+  // Play-CS handles semicolon-prefixed commands in its HUD chat submit listener.
+  const value = ';' + command;
+  input.value = value;
+  try {
+    const handled = !form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    return handled || !requireHandled;
+  } finally {
+    if (input.value === value) input.value = '';
+  }
+}
+
+const gameStateInterval = setInterval(() => {
+  if (chrome.runtime?.id) updateGameState();
+  else clearInterval(gameStateInterval);
+}, 250);
 
 function startObservingDeaths(deathFeedContainer) {
   console.log('[CS Macro] Observer started on container:', deathFeedContainer);

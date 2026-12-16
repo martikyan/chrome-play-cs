@@ -3,101 +3,168 @@ const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 
-function audioFrame() {
-  const requests = [];
+const source = readFileSync(require.resolve('../content.js'), 'utf8');
+const settingsSource = readFileSync(require.resolve('../settings.js'), 'utf8');
+
+function gameFrame(settings = {}) {
+  const submitted = [];
+  const form = new EventTarget();
+  const input = { form, value: '' };
+  form.addEventListener('submit', event => {
+    submitted.push(input.value);
+    event.preventDefault();
+  });
+
+  let now = 10000;
   const frame = {
-    gameTabMuted: false,
-    tabMuteRequestInFlight: false,
-    muteContextInvalidated: false,
-    gameTabMuteInterval: 1,
-    gameAudioAvailableSince: 0,
-    notPlayingSince: 0,
-    soundLowerTimer: null,
-    muteTabWhenNotPlaying: true,
+    startupCommandText: '',
+    pendingStartupCommands: null,
+    deadGameVolume: 10,
+    killSound: { volume: 1 },
+    gameAudioAvailableSince: null,
+    notPlayingSince: null,
+    appliedDeadVolume: null,
+    normalGameVolume: null,
+    gameVolumePending: false,
+    retryGameVolumeAfter: 0,
     GAME_AUDIO_READY_DELAY_MS: 1000,
     SOUND_LOWER_DELAY_MS: 2000,
-    Date: { now: () => 10000 },
-    console: { log() {}, error() {}, warn() {} },
-    clearInterval() {},
-    clearTimeout() {},
-    setTimeout() {},
+    DEFAULT_PLAYING_GAME_VOLUME: 0.7,
+    Date: { now: () => now },
+    document: { querySelector: () => input, activeElement: null },
+    chrome: { runtime: { async sendMessage() { return { applied: false }; } } },
+    Event,
     isGameAvailable: () => true,
-    isPlaying: () => false,
+    isPlaying: () => true,
     updateCrosshairVisibility() {},
-    chrome: {
-      runtime: {
-        sendMessage(request, callback) {
-          requests.push(request.muted);
-          callback({ ok: true });
-        },
-      },
-    },
+    applyBindings() {},
+    applyPointerStyle() {},
+    applyDisplayFilters() {},
+    ...settings,
   };
-  const source = readFileSync(require.resolve('../content.js'), 'utf8');
-  runInNewContext(source.slice(source.indexOf('function updateGameTabMuteState()'), source.indexOf('gameTabMuteInterval = setInterval')), frame);
-  return { frame, requests };
+  runInNewContext(source.slice(source.indexOf('function applySettings('), source.indexOf('function createCenterPointer(')), frame);
+  runInNewContext(source.slice(source.indexOf('function updateGameState()'), source.indexOf('const gameStateInterval')), frame);
+
+  function updateAfter(milliseconds) {
+    now += milliseconds;
+    frame.updateGameState();
+  }
+
+  return { frame, input, form, submitted, updateAfter };
 }
 
-test('a cached mute does not prevent reconciling the real tab state', async () => {
-  const { frame, requests } = audioFrame();
-  await frame.setGameTabMuted(true);
-  await frame.setGameTabMuted(true);
-  assert.deepEqual(requests, [true, true]);
+test('startup commands wait for a ready game and idle chat, then run once in order', () => {
+  const { frame, input, submitted, updateAfter } = gameFrame({
+    startupCommandText: '; echo ready; bind f8 "say hi; +duck"; ;cl_showfps 1',
+    isGameAvailable: () => false,
+  });
+  updateAfter(0);
+  frame.isGameAvailable = () => true;
+  updateAfter(0);
+  updateAfter(999);
+  assert.deepEqual(submitted, []);
+
+  input.value = 'draft';
+  updateAfter(1);
+  assert.equal(input.value, 'draft');
+  input.value = '';
+  frame.document.activeElement = input;
+  updateAfter(250);
+  assert.deepEqual(submitted, []);
+
+  frame.document.activeElement = null;
+  updateAfter(250);
+  frame.startupCommandText = 'volume 0.7';
+  updateAfter(250);
+  assert.deepEqual(submitted, [';echo ready', ';bind f8 "say hi; +duck"', ';cl_showfps 1']);
+  assert.equal(input.value, '');
 });
 
-test('frames without a game leave tab audio alone unless releasing their own mute', async () => {
-  const { frame, requests } = audioFrame();
+test('startup resumes at the next command if the game replaces the chat form', () => {
+  const { frame, input, form, submitted, updateAfter } = gameFrame({
+    startupCommandText: 'echo ready; cl_showfps 1',
+  });
+  form.addEventListener('submit', () => { input.form = null; }, { once: true });
+  updateAfter(0);
+  updateAfter(1000);
+  assert.deepEqual(submitted, [';echo ready']);
+  input.form = form;
+  updateAfter(250);
+  assert.deepEqual(submitted, [';echo ready', ';cl_showfps 1']);
+});
+
+const flushVolume = () => new Promise(resolve => setImmediate(resolve));
+
+test('death and respawn send volume through game chat even when the engine API is available', async () => {
+  const requests = [];
+  const { frame, submitted, updateAfter } = gameFrame({
+    chrome: { runtime: { async sendMessage(request) {
+      requests.push(request.readOnly);
+      return { applied: true, configuredVolume: 0.6 };
+    } } },
+  });
+  updateAfter(0);
+  updateAfter(1000);
   frame.isGameAvailable = () => false;
-  frame.updateGameTabMuteState();
+  updateAfter(250);
+  updateAfter(1999);
   assert.deepEqual(requests, []);
-  await frame.setGameTabMuted(true);
-  frame.updateGameTabMuteState();
-  assert.deepEqual(requests, [true, false]);
+
+  updateAfter(1);
+  await flushVolume();
+  frame.deadGameVolume = 23;
+  updateAfter(0);
+  await flushVolume();
+  frame.isGameAvailable = () => true;
+  updateAfter(250);
+  await flushVolume();
+  updateAfter(250);
+  assert.deepEqual(requests, [true]);
+  assert.deepEqual(submitted, [';volume 0.1', ';volume 0.23', ';volume 0.6']);
 });
 
-test('dead players mute after the delay and living players unmute', async () => {
-  const { frame, requests } = audioFrame();
-  frame.updateGameTabMuteState();
-  await Promise.resolve();
+test('failed delivery retries when chat is idle and restores the default volume if needed', async () => {
+  const { frame, input, submitted, updateAfter } = gameFrame({
+    deadGameVolume: 0,
+    isPlaying: () => false,
+  });
+  updateAfter(0);
+  updateAfter(1000);
+  frame.document.activeElement = input;
+  updateAfter(2000);
+  await flushVolume();
+  assert.deepEqual(submitted, []);
+  frame.document.activeElement = null;
+  updateAfter(1000);
+  await flushVolume();
   frame.isPlaying = () => true;
-  frame.updateGameTabMuteState();
-  assert.deepEqual(requests, [true, false]);
+  updateAfter(0);
+  await flushVolume();
+  updateAfter(250);
+  assert.deepEqual(submitted, [';volume 0', ';volume 0.7']);
 });
 
-test('failed requests clear the in-flight flag and can be retried', async () => {
-  const { frame, requests } = audioFrame();
-  frame.chrome.runtime.lastError = { message: 'Temporary error' };
-  await frame.setGameTabMuted(true);
-  assert.equal(frame.tabMuteRequestInFlight, false);
-  assert.equal(frame.gameTabMuted, false);
-  delete frame.chrome.runtime.lastError;
-  await frame.setGameTabMuted(true);
-  assert.equal(frame.gameTabMuted, true);
-  assert.deepEqual(requests, [true, true]);
-});
+test('death volume ignores the old checkbox and the kill sound uses its own volume', async () => {
+  const { mergeSettings } = runInNewContext(settingsSource + '\n({ mergeSettings })');
+  const defaults = mergeSettings();
+  assert.equal(defaults.startupCommands, '');
+  assert.equal(defaults.deadGameVolume, 10);
+  assert.equal(defaults.killSoundVolume, 100);
+  const settings = mergeSettings({
+    adjustGameVolumeWhenNotPlaying: false,
+    startupCommands: 'echo ready',
+    deadGameVolume: -10,
+    killSoundVolume: 32,
+  });
+  assert.equal(settings.deadGameVolume, 0);
 
-test('invalidated extension contexts stop polling and warn only once', async () => {
-  const { frame } = audioFrame();
-  const clearedIntervals = [];
-  const clearedTimeouts = [];
-  const warnings = [];
-  let attempts = 0;
-  frame.soundLowerTimer = 2;
-  frame.clearInterval = (timer) => clearedIntervals.push(timer);
-  frame.clearTimeout = (timer) => clearedTimeouts.push(timer);
-  frame.console.warn = (message) => warnings.push(message);
-  frame.chrome.runtime.sendMessage = () => {
-    attempts++;
-    throw new Error('Extension context invalidated.');
-  };
-  await frame.setGameTabMuted(true);
-  await frame.setGameTabMuted(true);
-  frame.updateGameTabMuteState();
-  assert.equal(attempts, 1);
-  assert.equal(frame.tabMuteRequestInFlight, false);
-  assert.equal(frame.muteContextInvalidated, true);
-  assert.deepEqual(clearedIntervals, [1]);
-  assert.deepEqual(clearedTimeouts, [2]);
-  assert.equal(warnings.length, 1);
-  assert.match(warnings[0], /Refresh this game tab/);
+  const { frame, submitted, updateAfter } = gameFrame();
+  frame.applySettings(settings);
+  updateAfter(1000);
+  assert.equal(frame.killSound.volume, 0.32);
+  frame.isPlaying = () => false;
+  updateAfter(0);
+  updateAfter(2000);
+  await flushVolume();
+  assert.deepEqual(submitted, [';echo ready', ';volume 0']);
 });
