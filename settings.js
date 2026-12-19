@@ -21,6 +21,7 @@ function normalizeDisplaySettings(settings = {}) {
     key, Number.isFinite(settings?.[key]) ? Math.max(0, Math.min(100, settings[key])) : fallback,
   ]));
 }
+const DEFAULT_PLAYING_GAME_VOLUME = 70;
 const DEFAULT_DEAD_GAME_VOLUME = 10;
 const DEFAULT_KILL_SOUND_VOLUME = 100;
 const DEFAULT_KILL_SOUND_ENABLED = true;
@@ -51,6 +52,7 @@ function getDefaultSettings() {
     pointerColor: DEFAULT_POINTER_COLOR,
     ...DISPLAY_DEFAULTS,
     startupCommands: '',
+    playingGameVolume: DEFAULT_PLAYING_GAME_VOLUME,
     deadGameVolume: DEFAULT_DEAD_GAME_VOLUME,
     killSoundEnabled: DEFAULT_KILL_SOUND_ENABLED,
     stopSoundAfterVipMessage: DEFAULT_STOP_SOUND_AFTER_VIP_MESSAGE,
@@ -108,6 +110,7 @@ function mergeSettings(stored) {
     pointerColor,
     ...normalizeDisplaySettings(stored),
     startupCommands: typeof stored.startupCommands === 'string' ? stored.startupCommands : defaults.startupCommands,
+    playingGameVolume: normalizeVolume(stored.playingGameVolume, defaults.playingGameVolume),
     deadGameVolume: normalizeVolume(stored.deadGameVolume, defaults.deadGameVolume),
     killSoundEnabled,
     stopSoundAfterVipMessage: typeof stored.stopSoundAfterVipMessage === 'boolean'

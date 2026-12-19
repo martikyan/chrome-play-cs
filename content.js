@@ -25,19 +25,18 @@ const activeBindingHandlers = [];
 let crosshairContainer = null;
 let startupCommandText = null;
 let pendingStartupCommands = null;
+let playingGameVolume = DEFAULT_PLAYING_GAME_VOLUME;
 let deadGameVolume = DEFAULT_DEAD_GAME_VOLUME;
 let killSoundEnabled = true;
 let stopSoundAfterVipMessage = false;
 let gameAudioAvailableSince = null;
 let notPlayingSince = null;
-let appliedDeadVolume = null;
-let normalGameVolume = null;
+let appliedGameVolume = null;
 let gameVolumePending = false;
 let retryGameVolumeAfter = 0;
 
 const GAME_AUDIO_READY_DELAY_MS = 1000;
 const SOUND_LOWER_DELAY_MS = 2000;
-const DEFAULT_PLAYING_GAME_VOLUME = 0.7;
 
 function clearBindings() {
   for (const handler of activeBindingHandlers) {
@@ -88,10 +87,11 @@ function applySettings(settings) {
   applyPointerStyle(settings);
   applyDisplayFilters(settings);
   startupCommandText = settings.startupCommands;
+  playingGameVolume = settings.playingGameVolume;
   deadGameVolume = settings.deadGameVolume;
   killSoundEnabled = settings.killSoundEnabled;
   stopSoundAfterVipMessage = settings.stopSoundAfterVipMessage;
-  killSound.volume = settings.killSoundVolume / 100;
+  killSound.volume = (settings.killSoundVolume / 100) * (playingGameVolume / 100);
   updateGameState();
 }
 
@@ -253,6 +253,7 @@ function updateGameState() {
   if (!gameAvailable && !gameStillLoaded) {
     gameAudioAvailableSince = null;
     notPlayingSince = null;
+    appliedGameVolume = null;
     return;
   }
 
@@ -262,53 +263,42 @@ function updateGameState() {
 
   pendingStartupCommands ??= splitStartupCommands(startupCommandText);
   while (pendingStartupCommands.length > 0) {
-    if (!submitGameCommand(pendingStartupCommands[0])) break;
+    if (!submitGameCommand(pendingStartupCommands[0])) return;
     pendingStartupCommands.shift();
   }
 
-  const restoreVolume = gameAvailable && isPlaying();
-  if (restoreVolume) {
+  if (gameAvailable && isPlaying()) {
     notPlayingSince = null;
-    if (appliedDeadVolume === null) return;
   } else {
     notPlayingSince ??= now;
-    if (now - notPlayingSince < SOUND_LOWER_DELAY_MS || appliedDeadVolume === deadGameVolume / 100) return;
   }
 
-  if (!gameVolumePending && now >= retryGameVolumeAfter) {
-    const volume = restoreVolume ? normalGameVolume : deadGameVolume / 100;
-    void setGameVolume(volume, restoreVolume);
+  const useDeadVolume = notPlayingSince !== null && now - notPlayingSince >= SOUND_LOWER_DELAY_MS;
+  const volume = (useDeadVolume ? deadGameVolume : playingGameVolume) / 100;
+  if (volume !== appliedGameVolume && !gameVolumePending && now >= retryGameVolumeAfter) {
+    void setGameVolume(volume);
   }
 }
 
-async function setGameVolume(volume, restoring) {
+async function setGameVolume(volume) {
   gameVolumePending = true;
   try {
-    const previousVolume = !restoring && normalGameVolume === null
-      ? (await requestClientVolume(volume, true))?.configuredVolume
-      : normalGameVolume;
     const chatHandled = submitGameCommand('volume ' + volume, true);
-    const response = chatHandled ? null : await requestClientVolume(volume, false);
+    const response = chatHandled ? null : await requestClientVolume(volume);
     if (!chatHandled && response?.applied !== true) {
       retryGameVolumeAfter = Date.now() + GAME_AUDIO_READY_DELAY_MS;
       return;
     }
 
-    if (restoring) {
-      appliedDeadVolume = null;
-      normalGameVolume = null;
-    } else {
-      normalGameVolume ??= previousVolume ?? response?.configuredVolume ?? DEFAULT_PLAYING_GAME_VOLUME;
-      appliedDeadVolume = volume;
-    }
+    appliedGameVolume = volume;
   } finally {
     gameVolumePending = false;
   }
 }
 
-async function requestClientVolume(volume, readOnly) {
+async function requestClientVolume(volume) {
   try {
-    return await chrome.runtime.sendMessage({ command: 'set_game_volume', volume, readOnly });
+    return await chrome.runtime.sendMessage({ command: 'set_game_volume', volume });
   } catch {
     return null;
   }

@@ -14,6 +14,7 @@ const startupCommandsInput = document.getElementById('popup-startup-commands');
 const killSoundInput = document.getElementById('popup-kill-sound');
 const stopSoundAfterVipMessageInput = document.getElementById('popup-stop-sound-after-vip-message');
 const volumeControls = [
+  { key: 'playingGameVolume', id: 'playing-game-volume' },
   { key: 'deadGameVolume', id: 'dead-game-volume' },
   { key: 'killSoundVolume', id: 'kill-sound-volume' },
 ].map(({ key, id }) => ({

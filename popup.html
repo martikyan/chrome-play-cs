@@ -96,9 +96,15 @@
     </div>
 
     <div class="control-group">
+      <label for="popup-playing-game-volume">Game volume while playing <span class="value-display"><span id="playing-game-volume-val">70</span>%</span></label>
+      <input type="range" id="popup-playing-game-volume" min="0" max="100" step="1" value="70" aria-describedby="playing-game-volume-help" />
+      <p id="playing-game-volume-help" class="display-help">Also scales the kill sound volume.</p>
+    </div>
+
+    <div class="control-group">
       <label for="popup-dead-game-volume">Game volume when killed <span class="value-display"><span id="dead-game-volume-val">10</span>%</span></label>
       <input type="range" id="popup-dead-game-volume" min="0" max="100" step="1" value="10" aria-describedby="dead-game-volume-help" />
-      <p id="dead-game-volume-help" class="display-help">Applies after two seconds out of play. Your game volume is restored on respawn.</p>
+      <p id="dead-game-volume-help" class="display-help">Applies after two seconds out of play. The playing volume returns on respawn.</p>
     </div>
 
     <h3>Crosshair Settings</h3>

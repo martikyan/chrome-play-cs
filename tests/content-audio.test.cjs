@@ -19,18 +19,17 @@ function gameFrame(settings = {}) {
   const frame = {
     startupCommandText: '',
     pendingStartupCommands: null,
+    playingGameVolume: 70,
     deadGameVolume: 10,
     killSound: { volume: 1 },
     stopSoundAfterVipMessage: false,
     gameAudioAvailableSince: null,
     notPlayingSince: null,
-    appliedDeadVolume: null,
-    normalGameVolume: null,
+    appliedGameVolume: null,
     gameVolumePending: false,
     retryGameVolumeAfter: 0,
     GAME_AUDIO_READY_DELAY_MS: 1000,
     SOUND_LOWER_DELAY_MS: 2000,
-    DEFAULT_PLAYING_GAME_VOLUME: 0.7,
     Date: { now: () => now },
     document: { querySelector: () => input, activeElement: null },
     chrome: { runtime: { async sendMessage() { return { applied: false }; } } },
@@ -77,7 +76,7 @@ test('startup commands wait for a ready game and idle chat, then run once in ord
   updateAfter(250);
   frame.startupCommandText = 'volume 0.7';
   updateAfter(250);
-  assert.deepEqual(submitted, [';echo ready', ';bind f8 "say hi; +duck"', ';cl_showfps 1']);
+  assert.deepEqual(submitted, [';echo ready', ';bind f8 "say hi; +duck"', ';cl_showfps 1', ';volume 0.7']);
   assert.equal(input.value, '');
 });
 
@@ -91,7 +90,7 @@ test('startup resumes at the next command if the game replaces the chat form', (
   assert.deepEqual(submitted, [';echo ready']);
   input.form = form;
   updateAfter(250);
-  assert.deepEqual(submitted, [';echo ready', ';cl_showfps 1']);
+  assert.deepEqual(submitted, [';echo ready', ';cl_showfps 1', ';volume 0.7']);
 });
 
 const flushVolume = () => new Promise(resolve => setImmediate(resolve));
@@ -99,8 +98,9 @@ const flushVolume = () => new Promise(resolve => setImmediate(resolve));
 test('death and respawn send volume through game chat even when the engine API is available', async () => {
   const requests = [];
   const { frame, submitted, updateAfter } = gameFrame({
+    playingGameVolume: 40,
     chrome: { runtime: { async sendMessage(request) {
-      requests.push(request.readOnly);
+      requests.push(request);
       return { applied: true, configuredVolume: 0.6 };
     } } },
   });
@@ -120,8 +120,8 @@ test('death and respawn send volume through game chat even when the engine API i
   updateAfter(250);
   await flushVolume();
   updateAfter(250);
-  assert.deepEqual(requests, [true]);
-  assert.deepEqual(submitted, [';volume 0.1', ';volume 0.23', ';volume 0.6']);
+  assert.deepEqual(requests, []);
+  assert.deepEqual(submitted, [';volume 0.4', ';volume 0.1', ';volume 0.23', ';volume 0.4']);
 });
 
 test('failed delivery retries when chat is idle and restores the default volume if needed', async () => {
@@ -130,8 +130,9 @@ test('failed delivery retries when chat is idle and restores the default volume 
     isPlaying: () => false,
   });
   updateAfter(0);
-  updateAfter(1000);
   frame.document.activeElement = input;
+  updateAfter(1000);
+  await flushVolume();
   updateAfter(2000);
   await flushVolume();
   assert.deepEqual(submitted, []);
@@ -145,15 +146,17 @@ test('failed delivery retries when chat is idle and restores the default volume 
   assert.deepEqual(submitted, [';volume 0', ';volume 0.7']);
 });
 
-test('death volume ignores the old checkbox and the kill sound uses its own volume', async () => {
+test('playing volume updates game and kill sound gain while death volume applies separately', async () => {
   const { mergeSettings } = runInNewContext(settingsSource + '\n({ mergeSettings })');
   const defaults = mergeSettings();
   assert.equal(defaults.startupCommands, '');
+  assert.equal(defaults.playingGameVolume, 70);
   assert.equal(defaults.deadGameVolume, 10);
   assert.equal(defaults.killSoundVolume, 100);
   const settings = mergeSettings({
     adjustGameVolumeWhenNotPlaying: false,
     startupCommands: 'echo ready',
+    playingGameVolume: 50,
     deadGameVolume: -10,
     killSoundVolume: 32,
   });
@@ -162,12 +165,15 @@ test('death volume ignores the old checkbox and the kill sound uses its own volu
   const { frame, submitted, updateAfter } = gameFrame();
   frame.applySettings(settings);
   updateAfter(1000);
-  assert.equal(frame.killSound.volume, 0.32);
+  assert.equal(frame.killSound.volume, 0.16);
+  frame.applySettings({ ...settings, playingGameVolume: 0 });
+  assert.equal(frame.killSound.volume, 0);
+  frame.applySettings(settings);
   frame.isPlaying = () => false;
   updateAfter(0);
   updateAfter(2000);
   await flushVolume();
-  assert.deepEqual(submitted, [';echo ready', ';volume 0']);
+  assert.deepEqual(submitted, [';echo ready', ';volume 0.5', ';volume 0', ';volume 0.5', ';volume 0']);
 });
 
 test('stopsound reacts once per matching chat message and ignores kill feed entries', () => {
