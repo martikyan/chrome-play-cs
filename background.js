@@ -50,7 +50,78 @@ function stopClientSound() {
   }
 }
 
+function logTabShortcut(entry) {
+  console.log('[CS Tab Shortcuts]', JSON.stringify(entry));
+}
+
+logTabShortcut({
+  time: new Date().toISOString(),
+  event: 'worker-ready',
+  tabsQuery: typeof chrome.tabs.query === 'function',
+  tabsUpdate: typeof chrome.tabs.update === 'function',
+  commands: typeof chrome.commands?.onCommand?.addListener === 'function',
+});
+
+chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
+  const time = new Date().toISOString();
+  chrome.tabs.get(tabId, tab => {
+    const error = chrome.runtime.lastError?.message;
+    logTabShortcut({
+      time,
+      event: 'tab-activated',
+      tabId,
+      windowId,
+      tabPosition: tab ? tab.index + 1 : null,
+      gameTab: tab?.url ? isGameUrl(tab.url) : null,
+      ...(error ? { error } : {}),
+    });
+  });
+});
+
+async function switchGameTab(number, sender) {
+  const { id, windowId } = sender.tab ?? {};
+  if (!Number.isInteger(number) || number < 1 || number > 9 ||
+      !Number.isInteger(id) || id < 0 || !Number.isInteger(windowId) || windowId < 0 ||
+      !isGameUrl(sender.url)) {
+    return { ok: false, error: 'Invalid game tab switch request' };
+  }
+
+  const tabs = await chrome.tabs.query({ windowId });
+  const gameTab = tabs.find(tab => tab.active);
+  if (gameTab?.id !== id || !isGameUrl(gameTab.url) ||
+      (gameTab.pendingUrl && !isGameUrl(gameTab.pendingUrl))) {
+    return { ok: false, error: 'The game tab is no longer active' };
+  }
+
+  // Chrome uses Cmd+9 for the last tab, even when the window has fewer than nine tabs.
+  const lastIndex = tabs.length - 1;
+  const target = tabs.find(tab => tab.index === (number === 9 ? lastIndex : number - 1));
+  if (!target || target.id === id) return { ok: true, switched: false };
+
+  await chrome.tabs.update(target.id, { active: true });
+  return { ok: true, switched: true, targetTabId: target.id, tabPosition: target.index + 1 };
+}
+
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.command === 'switch_game_tab') {
+    switchGameTab(request.number, sender).then(sendResponse, error => {
+      sendResponse({ ok: false, error: error.message });
+    });
+    return true;
+  }
+  if (request.command === 'log_tab_shortcut') {
+    if (sender.tab && isGameUrl(sender.url)) {
+      logTabShortcut({
+        ...request.entry,
+        tabId: sender.tab.id,
+        windowId: sender.tab.windowId,
+        frameId: sender.frameId,
+        documentId: sender.documentId,
+      });
+    }
+    sendResponse();
+    return;
+  }
   const changeVolume = request.command === 'set_game_volume';
   const stopSound = request.command === 'stop_game_sound';
   if (!changeVolume && !stopSound && request.command !== 'set_display_filter') return;

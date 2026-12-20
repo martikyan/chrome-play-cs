@@ -52,6 +52,7 @@ function getDefaultSettings() {
     pointerColor: DEFAULT_POINTER_COLOR,
     ...DISPLAY_DEFAULTS,
     startupCommands: '',
+    tabShortcutsEnabled: true,
     playingGameVolume: DEFAULT_PLAYING_GAME_VOLUME,
     deadGameVolume: DEFAULT_DEAD_GAME_VOLUME,
     killSoundEnabled: DEFAULT_KILL_SOUND_ENABLED,
@@ -110,6 +111,9 @@ function mergeSettings(stored) {
     pointerColor,
     ...normalizeDisplaySettings(stored),
     startupCommands: typeof stored.startupCommands === 'string' ? stored.startupCommands : defaults.startupCommands,
+    tabShortcutsEnabled: typeof stored.tabShortcutsEnabled === 'boolean'
+      ? stored.tabShortcutsEnabled
+      : defaults.tabShortcutsEnabled,
     playingGameVolume: normalizeVolume(stored.playingGameVolume, defaults.playingGameVolume),
     deadGameVolume: normalizeVolume(stored.deadGameVolume, defaults.deadGameVolume),
     killSoundEnabled,

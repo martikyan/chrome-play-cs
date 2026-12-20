@@ -11,6 +11,7 @@ const displayControls = Object.keys(DISPLAY_DEFAULTS).map(key => ({
   value: document.getElementById(`${key}-val`),
 }));
 const startupCommandsInput = document.getElementById('popup-startup-commands');
+const tabShortcutsInput = document.getElementById('popup-tab-shortcuts');
 const killSoundInput = document.getElementById('popup-kill-sound');
 const stopSoundAfterVipMessageInput = document.getElementById('popup-stop-sound-after-vip-message');
 const volumeControls = [
@@ -113,6 +114,7 @@ async function initPopup() {
   renderDisplayControls(settings);
 
   startupCommandsInput.value = settings.startupCommands;
+  tabShortcutsInput.checked = settings.tabShortcutsEnabled;
   killSoundInput.checked = settings.killSoundEnabled;
   stopSoundAfterVipMessageInput.checked = settings.stopSoundAfterVipMessage;
   for (const control of volumeControls) {
@@ -128,6 +130,7 @@ async function initPopup() {
       pointerThickness: Number(thicknessInput.value),
       pointerColor: colorInput.value,
       startupCommands: startupCommandsInput.value,
+      tabShortcutsEnabled: tabShortcutsInput.checked,
       killSoundEnabled: killSoundInput.checked,
       stopSoundAfterVipMessage: stopSoundAfterVipMessageInput.checked,
       ...Object.fromEntries(volumeControls.map(({ key, input }) => [key, Number(input.value)])),
@@ -158,6 +161,7 @@ async function initPopup() {
     void updateSettings();
   });
   startupCommandsInput.addEventListener('input', updateSettings);
+  tabShortcutsInput.addEventListener('change', updateSettings);
   for (const control of volumeControls) control.input.addEventListener('input', updateSettings);
   killSoundInput.addEventListener('change', updateSettings);
   stopSoundAfterVipMessageInput.addEventListener('change', updateSettings);

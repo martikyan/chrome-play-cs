@@ -7,6 +7,7 @@ A Chrome browser extension, that adds features to the game in at play-cs.com
 - Kill sound. For that, you'll need to log in.
 - Shortcuts to buy weapons quickly
 - Display settings
+- Cmd+1 through Cmd+8 switch to numbered tabs while the game has the mouse locked. Cmd+9 switches to the last tab.
 
 ---
 
@@ -28,6 +29,13 @@ Since this extension is currently not on the Chrome Web Store, you will need to 
    From the extracted folder, run `scripts/install-native-host.sh`. The installer asks for the extension ID, builds the helper once, and registers it with Chrome. The ID is shown on the extension’s card at `chrome://extensions` when Developer mode is enabled.
 
 The helper is required for key bindings. Its log is written to `~/Library/Logs/CSPlayNativeHost/service.log`. If physical keystrokes are blocked, grant the helper the accessibility/automation permission requested by the system, then reload the extension.
+
+## Capture Cmd+number diagnostics in Chrome
+
+1. Reload the unpacked extension at `chrome://extensions`, then click **service worker** on its card. In the worker's DevTools Console, filter for `[CS Tab Shortcuts]` and keep it open.
+2. Put the game in tab 1 and open two more tabs in the same window. Refresh the game tab so the diagnostics load.
+3. Click into the game until the mouse is locked. Try Cmd+2 and Cmd+3. If a shortcut switches away, return to the game and click back in before trying the next one. To test Cmd+1 from the game, move the game tab to position 2, then click back into it to lock the mouse.
+4. Press Esc to release the mouse and repeat as a baseline. Copy the filtered worker console output and include which shortcuts switched tabs.
 
 ---
 
