@@ -46,12 +46,33 @@ async function renderBindings() {
   bindingsContainer.innerHTML = '';
   const settings = await loadSettings();
 
-  settings.templates.forEach(template => {
+  settings.templates.forEach((template, index) => {
     const group = document.createElement('div');
     group.className = 'control-group';
 
+    const labelRow = document.createElement('div');
+    labelRow.className = 'control-label';
     const label = document.createElement('label');
     label.textContent = template.name;
+    label.htmlFor = `binding-trigger-${index}`;
+
+    const help = document.createElement('p');
+    help.id = `binding-help-${index}`;
+    help.className = 'feature-help';
+    help.hidden = true;
+    help.textContent = `Runs ${template.sequence} when you press its assigned key.`;
+
+    const infoButton = document.createElement('button');
+    infoButton.className = 'info-button';
+    infoButton.type = 'button';
+    infoButton.setAttribute('aria-label', `About ${template.name}`);
+    infoButton.setAttribute('aria-controls', help.id);
+    infoButton.setAttribute('aria-expanded', 'false');
+    const icon = document.createElement('span');
+    icon.textContent = 'i';
+    icon.setAttribute('aria-hidden', 'true');
+    infoButton.append(icon);
+    labelRow.append(label, infoButton);
 
     // Row wrapper for input and delete button
     const row = document.createElement('div');
@@ -59,6 +80,8 @@ async function renderBindings() {
 
     const input = document.createElement('input');
     input.type = 'text';
+    input.id = label.htmlFor;
+    input.setAttribute('aria-describedby', help.id);
     input.value = settings.bindings[template.id] || '';
     input.placeholder = 'No binding...';
     
@@ -87,8 +110,7 @@ async function renderBindings() {
 
     row.appendChild(input);
     row.appendChild(delBtn);
-    group.appendChild(label);
-    group.appendChild(row);
+    group.append(labelRow, row, help);
     bindingsContainer.appendChild(group);
   });
 }
@@ -198,5 +220,14 @@ async function initPopup() {
     await renderBindings();
   });
 }
+
+document.addEventListener('click', event => {
+  const button = event.target.closest('.info-button');
+  if (!button) return;
+
+  const help = document.getElementById(button.getAttribute('aria-controls'));
+  help.hidden = !help.hidden;
+  button.setAttribute('aria-expanded', String(!help.hidden));
+});
 
 document.addEventListener('DOMContentLoaded', initPopup);

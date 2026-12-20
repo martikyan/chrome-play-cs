@@ -24,7 +24,44 @@
       .add-btn { width: 100%; padding: 8px; border-radius: 4px; border: none; background: #7dcea0; color: #1e1e24; font-weight: bold; cursor: pointer; margin-top: 5px; margin-bottom: 15px; }
       .add-btn:hover { background: #6ab78f; }
 
-      .display-help { font-size: 12px; color: #bbb; line-height: 1.4; margin: 5px 0 12px; }
+      .control-label { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+      .control-label label { flex: 1; align-items: center; gap: 6px; margin: 0; }
+      .control-label .value-display, .control-label input[type="checkbox"] { flex-shrink: 0; }
+      .section-label { justify-content: center; border-bottom: 1px solid #333; padding-bottom: 8px; margin-bottom: 15px; }
+      .section-label h3 { border: 0; padding: 0; margin: 0; }
+      .feature-help {
+        border-left: 2px solid #555560;
+        padding-left: 8px;
+        margin: 6px 0 12px;
+        color: #ccc;
+        font-size: 12px;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+      }
+      .info-button {
+        display: inline-grid;
+        place-items: center;
+        flex: 0 0 24px;
+        height: 24px;
+        border: 0;
+        border-radius: 4px;
+        padding: 0;
+        background: transparent;
+        color: #bbb;
+        cursor: pointer;
+      }
+      .info-button span {
+        display: grid;
+        place-items: center;
+        box-sizing: border-box;
+        width: 15px;
+        height: 15px;
+        border: 1px solid currentColor;
+        border-radius: 50%;
+        font: 600 10px/1 system-ui, sans-serif;
+      }
+      .info-button:hover, .info-button[aria-expanded="true"] { color: #7dcea0; }
+      .info-button:focus-visible { outline: 2px solid #7dcea0; outline-offset: -2px; }
       .display-actions { display: flex; gap: 8px; }
       .binding-row { display: flex; gap: 6px; }
       .helper-status { font-size: 12px; color: #aaa; margin: -8px 0 14px; line-height: 1.35; }
@@ -37,42 +74,64 @@
   <body>
     <div id="helper-status" class="helper-status">Checking native helper…</div>
     <div class="control-group">
-      <label for="popup-startup-commands">Startup commands</label>
+      <div class="control-label">
+        <label for="popup-startup-commands">Startup commands</label>
+        <button class="info-button" type="button" aria-label="About startup commands" aria-controls="startup-commands-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+      </div>
       <input type="text" id="popup-startup-commands" placeholder="cl_showfps 1" spellcheck="false" aria-describedby="startup-commands-help" />
-      <p id="startup-commands-help" class="display-help">Separate commands with semicolons. They run once when the next game page is ready.</p>
+      <p id="startup-commands-help" class="feature-help" hidden>Separate commands with semicolons. They run once when the next game page is ready.</p>
     </div>
     <div class="control-group">
-      <label style="display: flex; align-items: center; justify-content: space-between;">
-        Cmd+number tab switching while aiming
-        <input type="checkbox" id="popup-tab-shortcuts" style="width: 18px; height: 18px; cursor: pointer;" />
-      </label>
+      <div class="control-label">
+        <label>
+          Cmd+number tab switching while aiming
+          <input type="checkbox" id="popup-tab-shortcuts" aria-describedby="tab-shortcuts-help" style="width: 18px; height: 18px; cursor: pointer;" />
+        </label>
+        <button class="info-button" type="button" aria-label="About Cmd+number tab switching" aria-controls="tab-shortcuts-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+      </div>
+      <p class="feature-help" id="tab-shortcuts-help" hidden>Cmd+1 through Cmd+8 switch to numbered tabs in the current window while the game locks the mouse. Cmd+9 switches to the last tab.</p>
     </div>
 
-    <h3>Display Settings</h3>
+    <div class="control-label section-label">
+      <h3>Display Settings</h3>
+      <button class="info-button" type="button" aria-label="About display settings" aria-controls="display-settings-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+    </div>
+    <p class="feature-help" id="display-settings-help" hidden>The preset improves visibility in the game and servers menu. Reset display restores the original picture.</p>
     
-    <p class="display-help">Improve visibility in the game and servers menu. All zeros restores the original picture.</p>
     <div class="control-group">
-      <label for="popup-shadowDetail">Shadow detail: <span class="value-display"><span id="shadowDetail-val">0</span>%</span></label>
+      <div class="control-label">
+        <label for="popup-shadowDetail">Shadow detail: <span class="value-display"><span id="shadowDetail-val">0</span>%</span></label>
+        <button class="info-button" type="button" aria-label="About shadow detail" aria-controls="shadowDetail-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+      </div>
       <input type="range" id="popup-shadowDetail" min="0" max="100" step="1" value="0" aria-describedby="shadowDetail-help" />
-      <p id="shadowDetail-help" class="display-help">Brighten near-black shades while keeping black black.</p>
+      <p id="shadowDetail-help" class="feature-help" hidden>Brighten near-black shades while keeping black black.</p>
     </div>
 
     <div class="control-group">
-      <label for="popup-highlightDetail">Highlight detail: <span class="value-display"><span id="highlightDetail-val">0</span>%</span></label>
+      <div class="control-label">
+        <label for="popup-highlightDetail">Highlight detail: <span class="value-display"><span id="highlightDetail-val">0</span>%</span></label>
+        <button class="info-button" type="button" aria-label="About highlight detail" aria-controls="highlightDetail-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+      </div>
       <input type="range" id="popup-highlightDetail" min="0" max="100" step="1" value="0" aria-describedby="highlightDetail-help" />
-      <p id="highlightDetail-help" class="display-help">Separate near-white shades from pure white.</p>
+      <p id="highlightDetail-help" class="feature-help" hidden>Separate near-white shades from pure white.</p>
     </div>
 
     <div class="control-group">
-      <label for="popup-darkColorSeparation">Dark blue/green separation: <span class="value-display"><span id="darkColorSeparation-val">0</span>%</span></label>
+      <div class="control-label">
+        <label for="popup-darkColorSeparation">Dark blue/green separation: <span class="value-display"><span id="darkColorSeparation-val">0</span>%</span></label>
+        <button class="info-button" type="button" aria-label="About dark blue and green separation" aria-controls="darkColorSeparation-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+      </div>
       <input type="range" id="popup-darkColorSeparation" min="0" max="100" step="1" value="0" aria-describedby="darkColorSeparation-help" />
-      <p id="darkColorSeparation-help" class="display-help">Make dark blues brighter and bluer, and dark greens more distinct.</p>
+      <p id="darkColorSeparation-help" class="feature-help" hidden>Make dark blues brighter and bluer, and dark greens more distinct.</p>
     </div>
 
     <div class="control-group">
-      <label for="popup-midtoneMuting">Midtone muting: <span class="value-display"><span id="midtoneMuting-val">0</span>%</span></label>
+      <div class="control-label">
+        <label for="popup-midtoneMuting">Midtone muting: <span class="value-display"><span id="midtoneMuting-val">0</span>%</span></label>
+        <button class="info-button" type="button" aria-label="About midtone muting" aria-controls="midtoneMuting-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+      </div>
       <input type="range" id="popup-midtoneMuting" min="0" max="100" step="1" value="0" aria-describedby="midtoneMuting-help" />
-      <p id="midtoneMuting-help" class="display-help">Gently reduce color intensity in middle tones.</p>
+      <p id="midtoneMuting-help" class="feature-help" hidden>Gently reduce color intensity in middle tones.</p>
     </div>
 
     <div class="display-actions">
@@ -83,53 +142,87 @@
     <h3>Sound Settings</h3>
 
     <div class="control-group">
-      <label style="display: flex; align-items: center; justify-content: space-between;">
-        Stop sounds after VIP song message
-        <input type="checkbox" id="popup-stop-sound-after-vip-message" style="width: 18px; height: 18px; cursor: pointer;" />
-      </label>
+      <div class="control-label">
+        <label>
+          Stop sounds after VIP song message
+          <input type="checkbox" id="popup-stop-sound-after-vip-message" aria-describedby="vip-sound-help" style="width: 18px; height: 18px; cursor: pointer;" />
+        </label>
+        <button class="info-button" type="button" aria-label="About stopping VIP sounds" aria-controls="vip-sound-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+      </div>
+      <p class="feature-help" id="vip-sound-help" hidden>Stops game sounds when the extension recognizes a VIP song message in chat.</p>
     </div>
 
     <div class="control-group">
-      <label style="display: flex; align-items: center; justify-content: space-between;">
-        Kill sound
-        <input type="checkbox" id="popup-kill-sound" style="width: 18px; height: 18px; cursor: pointer;" />
-      </label>
+      <div class="control-label">
+        <label>
+          Kill sound
+          <input type="checkbox" id="popup-kill-sound" aria-describedby="kill-sound-help" style="width: 18px; height: 18px; cursor: pointer;" />
+        </label>
+        <button class="info-button" type="button" aria-label="About kill sound" aria-controls="kill-sound-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+      </div>
+      <p class="feature-help" id="kill-sound-help" hidden>Plays a sound when the game reports a kill by your account. Sign in so the extension can identify your username.</p>
     </div>
 
     <div class="control-group">
-      <label for="popup-kill-sound-volume">Kill sound volume <span class="value-display"><span id="kill-sound-volume-val">100</span>%</span></label>
-      <input type="range" id="popup-kill-sound-volume" min="0" max="100" step="1" value="100" />
+      <div class="control-label">
+        <label for="popup-kill-sound-volume">Kill sound volume <span class="value-display"><span id="kill-sound-volume-val">100</span>%</span></label>
+        <button class="info-button" type="button" aria-label="About kill sound volume" aria-controls="kill-sound-volume-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+      </div>
+      <input type="range" id="popup-kill-sound-volume" aria-describedby="kill-sound-volume-help" min="0" max="100" step="1" value="100" />
+      <p class="feature-help" id="kill-sound-volume-help" hidden>Sets the kill sound level as a percentage of your playing game volume.</p>
     </div>
 
     <div class="control-group">
-      <label for="popup-playing-game-volume">Game volume while playing <span class="value-display"><span id="playing-game-volume-val">70</span>%</span></label>
+      <div class="control-label">
+        <label for="popup-playing-game-volume">Game volume while playing <span class="value-display"><span id="playing-game-volume-val">70</span>%</span></label>
+        <button class="info-button" type="button" aria-label="About game volume while playing" aria-controls="playing-game-volume-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+      </div>
       <input type="range" id="popup-playing-game-volume" min="0" max="100" step="1" value="70" aria-describedby="playing-game-volume-help" />
-      <p id="playing-game-volume-help" class="display-help">Also scales the kill sound volume.</p>
+      <p id="playing-game-volume-help" class="feature-help" hidden>Also scales the kill sound volume.</p>
     </div>
 
     <div class="control-group">
-      <label for="popup-dead-game-volume">Game volume when killed <span class="value-display"><span id="dead-game-volume-val">10</span>%</span></label>
+      <div class="control-label">
+        <label for="popup-dead-game-volume">Game volume when killed <span class="value-display"><span id="dead-game-volume-val">10</span>%</span></label>
+        <button class="info-button" type="button" aria-label="About game volume when killed" aria-controls="dead-game-volume-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+      </div>
       <input type="range" id="popup-dead-game-volume" min="0" max="100" step="1" value="10" aria-describedby="dead-game-volume-help" />
-      <p id="dead-game-volume-help" class="display-help">Applies after two seconds out of play. The playing volume returns on respawn.</p>
+      <p id="dead-game-volume-help" class="feature-help" hidden>Applies after two seconds out of play. The playing volume returns on respawn.</p>
     </div>
 
     <h3>Crosshair Settings</h3>
     
     <div class="control-group">
-      <label>Size (px): <span id="size-val" class="value-display">6</span></label>
-      <input type="range" id="popup-size" min="1" max="50" step="1" />
+      <div class="control-label">
+        <label for="popup-size">Size (px): <span id="size-val" class="value-display">6</span></label>
+        <button class="info-button" type="button" aria-label="About crosshair size" aria-controls="crosshair-size-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+      </div>
+      <input type="range" id="popup-size" aria-describedby="crosshair-size-help" min="1" max="50" step="1" />
+      <p class="feature-help" id="crosshair-size-help" hidden>Changes the length of the crosshair lines in pixels.</p>
     </div>
 
     <div class="control-group">
-      <label>Thickness (px): <span id="thickness-val" class="value-display">1</span></label>
-      <input type="range" id="popup-thickness" min="1" max="10" step="1" />
+      <div class="control-label">
+        <label for="popup-thickness">Thickness (px): <span id="thickness-val" class="value-display">1</span></label>
+        <button class="info-button" type="button" aria-label="About crosshair thickness" aria-controls="crosshair-thickness-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+      </div>
+      <input type="range" id="popup-thickness" aria-describedby="crosshair-thickness-help" min="1" max="10" step="1" />
+      <p class="feature-help" id="crosshair-thickness-help" hidden>Changes the stroke width of the crosshair lines in pixels.</p>
     </div>
 
     <div class="control-group">
-      <label>Color:</label>
-      <input type="color" id="popup-color" />
+      <div class="control-label">
+        <label for="popup-color">Color:</label>
+        <button class="info-button" type="button" aria-label="About crosshair color" aria-controls="crosshair-color-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+      </div>
+      <input type="color" id="popup-color" aria-describedby="crosshair-color-help" />
+      <p class="feature-help" id="crosshair-color-help" hidden>Changes the color of the crosshair lines.</p>
     </div>
-    <h3>Add Custom Binding</h3>
+    <div class="control-label section-label">
+      <h3>Add Custom Binding</h3>
+      <button class="info-button" type="button" aria-label="About custom bindings" aria-controls="custom-binding-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+    </div>
+    <p class="feature-help" id="custom-binding-help" hidden>Give the binding a name, enter the keys in the order they should run, and choose what to press to trigger it.</p>
     <div class="control-group">
       <label>Name:</label>
       <input type="text" id="custom-name" placeholder="e.g., Scout Standard" />
@@ -144,7 +237,11 @@
     </div>
     <button id="add-binding-btn" class="add-btn">Add Binding</button>
 
-    <h3>Key Bindings</h3>
+    <div class="control-label section-label">
+      <h3>Key Bindings</h3>
+      <button class="info-button" type="button" aria-label="About key bindings" aria-controls="key-bindings-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+    </div>
+    <p class="feature-help" id="key-bindings-help" hidden>Edit the trigger keys for each saved sequence. Each character is a separate shortcut. Clear the field to disable the binding.</p>
     <div id="bindings-container"></div>
 
     <script src="settings.js"></script>
