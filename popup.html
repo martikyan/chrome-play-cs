@@ -63,16 +63,9 @@
       .info-button:hover, .info-button[aria-expanded="true"] { color: #7dcea0; }
       .info-button:focus-visible { outline: 2px solid #7dcea0; outline-offset: -2px; }
       .display-actions { display: flex; gap: 8px; }
-      .binding-row { display: flex; gap: 6px; }
-      .helper-status { font-size: 12px; color: #aaa; margin: -8px 0 14px; line-height: 1.35; }
-      .helper-status.ok { color: #7dcea0; }
-      .helper-status.error { color: #e74c3c; }
-      .del-btn { background: #e74c3c; color: white; border: none; border-radius: 4px; cursor: pointer; width: 30px; font-weight: bold; flex-shrink: 0;}
-      .del-btn:hover { background: #c0392b; }
     </style>
   </head>
   <body>
-    <div id="helper-status" class="helper-status">Checking native helper…</div>
     <div class="control-group">
       <div class="control-label">
         <label for="popup-startup-commands">Startup commands</label>
@@ -218,31 +211,6 @@
       <input type="color" id="popup-color" aria-describedby="crosshair-color-help" />
       <p class="feature-help" id="crosshair-color-help" hidden>Changes the color of the crosshair lines.</p>
     </div>
-    <div class="control-label section-label">
-      <h3>Add Custom Binding</h3>
-      <button class="info-button" type="button" aria-label="About custom bindings" aria-controls="custom-binding-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
-    </div>
-    <p class="feature-help" id="custom-binding-help" hidden>Give the binding a name, enter the keys in the order they should run, and choose what to press to trigger it.</p>
-    <div class="control-group">
-      <label>Name:</label>
-      <input type="text" id="custom-name" placeholder="e.g., Scout Standard" />
-    </div>
-    <div class="control-group">
-      <label>Sequence (e.g., b43b62):</label>
-      <input type="text" id="custom-sequence" placeholder="b43b62" />
-    </div>
-    <div class="control-group">
-      <label>Trigger Key(s) (e.g., ]):</label>
-      <input type="text" id="custom-trigger" placeholder="]}" />
-    </div>
-    <button id="add-binding-btn" class="add-btn">Add Binding</button>
-
-    <div class="control-label section-label">
-      <h3>Key Bindings</h3>
-      <button class="info-button" type="button" aria-label="About key bindings" aria-controls="key-bindings-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
-    </div>
-    <p class="feature-help" id="key-bindings-help" hidden>Edit the trigger keys for each saved sequence. Each character is a separate shortcut. Clear the field to disable the binding.</p>
-    <div id="bindings-container"></div>
 
     <script src="settings.js"></script>
     <script src="popup.js"></script>
