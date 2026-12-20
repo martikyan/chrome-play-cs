@@ -18,10 +18,7 @@ function sendGameRequest(options = {}) {
       onMessage: { addListener(callback) { listener = callback; } },
       lastError: error,
     },
-    tabs: {
-      get(id, callback) { callback({ url: tabUrl, pendingUrl }); },
-      onActivated: { addListener() {} },
-    },
+    tabs: { get(id, callback) { callback({ url: tabUrl, pendingUrl }); } },
     scripting: {
       insertCSS(injection, callback) { injections.push({ method: 'insert', ...injection }); callback(); },
       removeCSS(injection, callback) { injections.push({ method: 'remove', ...injection }); callback(); },

@@ -50,34 +50,6 @@ function stopClientSound() {
   }
 }
 
-function logTabShortcut(entry) {
-  console.log('[CS Tab Shortcuts]', JSON.stringify(entry));
-}
-
-logTabShortcut({
-  time: new Date().toISOString(),
-  event: 'worker-ready',
-  tabsQuery: typeof chrome.tabs.query === 'function',
-  tabsUpdate: typeof chrome.tabs.update === 'function',
-  commands: typeof chrome.commands?.onCommand?.addListener === 'function',
-});
-
-chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
-  const time = new Date().toISOString();
-  chrome.tabs.get(tabId, tab => {
-    const error = chrome.runtime.lastError?.message;
-    logTabShortcut({
-      time,
-      event: 'tab-activated',
-      tabId,
-      windowId,
-      tabPosition: tab ? tab.index + 1 : null,
-      gameTab: tab?.url ? isGameUrl(tab.url) : null,
-      ...(error ? { error } : {}),
-    });
-  });
-});
-
 async function switchGameTab(number, sender) {
   const { id, windowId } = sender.tab ?? {};
   if (!Number.isInteger(number) || number < 1 || number > 9 ||
@@ -108,19 +80,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       sendResponse({ ok: false, error: error.message });
     });
     return true;
-  }
-  if (request.command === 'log_tab_shortcut') {
-    if (sender.tab && isGameUrl(sender.url)) {
-      logTabShortcut({
-        ...request.entry,
-        tabId: sender.tab.id,
-        windowId: sender.tab.windowId,
-        frameId: sender.frameId,
-        documentId: sender.documentId,
-      });
-    }
-    sendResponse();
-    return;
   }
   const changeVolume = request.command === 'set_game_volume';
   const stopSound = request.command === 'stop_game_sound';

@@ -34,6 +34,7 @@ function gameFrame(settings = {}) {
     document: { querySelector: () => input, activeElement: null },
     chrome: { runtime: { async sendMessage() { return { applied: false }; } } },
     Event,
+    console: { log() {} },
     isGameAvailable: () => true,
     isPlaying: () => true,
     updateCrosshairVisibility() {},
@@ -42,7 +43,7 @@ function gameFrame(settings = {}) {
     applyDisplayFilters() {},
     ...settings,
   };
-  runInNewContext(source.slice(source.indexOf('function applySettings('), source.indexOf('function createCenterPointer(')), frame);
+  runInNewContext(source.slice(source.indexOf('const lastAudioDiagnostics'), source.indexOf('function createCenterPointer(')), frame);
   runInNewContext(source.slice(source.indexOf('function updateGameState()'), source.indexOf('const gameStateInterval')), frame);
 
   function updateAfter(milliseconds) {
@@ -210,7 +211,7 @@ test('stopsound reacts once per matching chat message and ignores kill feed entr
     observe() {}
   };
   const hudAudio = source.slice(source.indexOf('async function requestStopSound()'),
-    source.indexOf("console.log('[CS Macro] Initializing player username detection"));
+    source.indexOf('if (!detectPlayerUsername())'));
   runInNewContext(hudAudio, frame);
 
   function addRows(...rows) {

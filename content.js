@@ -82,6 +82,17 @@ function applyPointerStyle(settings) {
   vLine.style.backgroundColor = settings.pointerColor;
 }
 
+const lastAudioDiagnostics = new Map();
+
+function logAudio(event, details, { onChange = false } = {}) {
+  const entry = JSON.stringify({ event, ...details });
+  if (onChange) {
+    if (lastAudioDiagnostics.get(event) === entry) return;
+    lastAudioDiagnostics.set(event, entry);
+  }
+  console.log('[CS Audio]', Date.now(), entry);
+}
+
 function applySettings(settings) {
   applyBindings(settings);
   applyPointerStyle(settings);
@@ -92,6 +103,13 @@ function applySettings(settings) {
   killSoundEnabled = settings.killSoundEnabled;
   stopSoundAfterVipMessage = settings.stopSoundAfterVipMessage;
   killSound.volume = (settings.killSoundVolume / 100) * (playingGameVolume / 100);
+  logAudio('settings', {
+    playingGameVolume,
+    deadGameVolume,
+    killSoundVolume: settings.killSoundVolume,
+    killSoundEnabled,
+    killSoundGain: killSound.volume,
+  }, { onChange: true });
   updateGameState();
 }
 
@@ -208,7 +226,8 @@ function isPlaying() {
     '.hud-health, #hud-health, .player-health, #player-health'
   );
 
-  return [...healthElements].some((element) => {
+  const readings = [];
+  const playing = [...healthElements].some((element) => {
     const style = getComputedStyle(element);
     const isVisible = style.display !== 'none' &&
       style.visibility !== 'hidden' &&
@@ -216,8 +235,15 @@ function isPlaying() {
       element.getClientRects().length > 0;
     const healthMatch = element.textContent.match(/-?\d+/);
 
-    return isVisible && healthMatch !== null && Number(healthMatch[0]) > 0;
+    const positiveHealth = healthMatch !== null && Number(healthMatch[0]) > 0;
+    readings.push({
+      visible: isVisible,
+      health: healthMatch === null ? 'unreadable' : positiveHealth ? 'positive' : 'zero-or-negative',
+    });
+    return isVisible && positiveHealth;
   });
+  logAudio('health', { playing, matchingElements: healthElements.length, readings }, { onChange: true });
+  return playing;
 }
 
 function isGameAvailable() {
@@ -226,13 +252,18 @@ function isGameAvailable() {
     '.hud-health, #hud-health, .player-health, #player-health'
   );
 
-  if (!hudContainer || !healthElement) return false;
+  if (!hudContainer || !healthElement) {
+    logAudio('hud', { hasContainer: Boolean(hudContainer), hasHealth: Boolean(healthElement) }, { onChange: true });
+    return false;
+  }
 
   const style = getComputedStyle(hudContainer);
-  return style.display !== 'none' &&
+  const visible = style.display !== 'none' &&
     style.visibility !== 'hidden' &&
     Number(style.opacity) !== 0 &&
     hudContainer.getClientRects().length > 0;
+  logAudio('hud', { hasContainer: true, hasHealth: true, visible }, { onChange: true });
+  return visible;
 }
 
 function updateCrosshairVisibility(gameAvailable) {
@@ -251,6 +282,7 @@ function updateGameState() {
   const gameStillLoaded = gameAudioAvailableSince !== null &&
     document.querySelector('.hud-container, .hud-message-input, canvas');
   if (!gameAvailable && !gameStillLoaded) {
+    logAudio('state', { phase: 'no-game-hud' }, { onChange: true });
     gameAudioAvailableSince = null;
     notPlayingSince = null;
     appliedGameVolume = null;
@@ -259,15 +291,22 @@ function updateGameState() {
 
   const now = Date.now();
   gameAudioAvailableSince ??= now;
-  if (startupCommandText === null || now - gameAudioAvailableSince < GAME_AUDIO_READY_DELAY_MS) return;
+  if (startupCommandText === null || now - gameAudioAvailableSince < GAME_AUDIO_READY_DELAY_MS) {
+    logAudio('state', { phase: 'waiting-for-game-audio', gameAvailable }, { onChange: true });
+    return;
+  }
 
   pendingStartupCommands ??= splitStartupCommands(startupCommandText);
   while (pendingStartupCommands.length > 0) {
-    if (!submitGameCommand(pendingStartupCommands[0])) return;
+    if (!submitGameCommand(pendingStartupCommands[0])) {
+      logAudio('state', { phase: 'startup-command-blocked', gameAvailable }, { onChange: true });
+      return;
+    }
     pendingStartupCommands.shift();
   }
 
-  if (gameAvailable && isPlaying()) {
+  const playing = gameAvailable && isPlaying();
+  if (playing) {
     notPlayingSince = null;
   } else {
     notPlayingSince ??= now;
@@ -275,6 +314,12 @@ function updateGameState() {
 
   const useDeadVolume = notPlayingSince !== null && now - notPlayingSince >= SOUND_LOWER_DELAY_MS;
   const volume = (useDeadVolume ? deadGameVolume : playingGameVolume) / 100;
+  logAudio('state', {
+    phase: playing ? 'playing' : useDeadVolume ? 'not-playing' : 'death-delay',
+    gameAvailable,
+    targetVolume: volume,
+    lastSentVolume: appliedGameVolume,
+  }, { onChange: true });
   if (volume !== appliedGameVolume && !gameVolumePending && now >= retryGameVolumeAfter) {
     void setGameVolume(volume);
   }
@@ -285,6 +330,12 @@ async function setGameVolume(volume) {
   try {
     const chatHandled = submitGameCommand('volume ' + volume, true);
     const response = chatHandled ? null : await requestClientVolume(volume);
+    logAudio('volume-delivery', {
+      requestedVolume: volume,
+      result: chatHandled ? 'chat-submit-canceled' : response?.applied === true ? 'engine-command-sent' : 'retry',
+      configuredVolume: response?.configuredVolume,
+      error: response?.error,
+    }, { onChange: true });
     if (!chatHandled && response?.applied !== true) {
       retryGameVolumeAfter = Date.now() + GAME_AUDIO_READY_DELAY_MS;
       return;
@@ -299,8 +350,8 @@ async function setGameVolume(volume) {
 async function requestClientVolume(volume) {
   try {
     return await chrome.runtime.sendMessage({ command: 'set_game_volume', volume });
-  } catch {
-    return null;
+  } catch (error) {
+    return { error: error.message };
   }
 }
 
@@ -383,6 +434,7 @@ function observeHudAudio() {
         if (killer && !checkedKillers.has(row)) {
           checkedKillers.add(row);
           if (killSoundEnabled && playerUsername && killer.toLowerCase().includes(playerUsername.toLowerCase())) {
+            logAudio('kill-sound-play', { gain: killSound.volume, lastSentVolume: appliedGameVolume });
             killSound.play().catch(error => console.error('[CS Macro] Kill sound playback failed:', error));
           }
         }
