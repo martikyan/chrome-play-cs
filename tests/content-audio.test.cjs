@@ -43,7 +43,7 @@ function gameFrame(settings = {}) {
     applyDisplayFilters() {},
     ...settings,
   };
-  runInNewContext(source.slice(source.indexOf('const lastAudioDiagnostics'), source.indexOf('function createCenterPointer(')), frame);
+  runInNewContext(source.slice(source.indexOf('const CHAT_ROW_SELECTOR'), source.indexOf('function createCenterPointer(')), frame);
   runInNewContext(source.slice(source.indexOf('function updateGameState()'), source.indexOf('const gameStateInterval')), frame);
 
   function updateAfter(milliseconds) {
@@ -211,8 +211,7 @@ test('stopsound reacts once per matching chat message and ignores kill feed entr
     constructor(callback) { onMutations = callback; }
     observe() {}
   };
-  const hudAudio = source.slice(source.indexOf('async function requestStopSound()'),
-    source.indexOf('if (!detectPlayerUsername())'));
+  const hudAudio = source.slice(source.indexOf('async function requestStopSound()'));
   runInNewContext(hudAudio, frame);
 
   function addRows(...rows) {
@@ -302,8 +301,7 @@ test('chat denylist filters sender names on insert, edit, and settings changes',
     constructor(callback) { onMutations = callback; }
     observe() {}
   };
-  runInNewContext(source.slice(source.indexOf('async function requestStopSound()'),
-    source.indexOf('if (!detectPlayerUsername())')), frame);
+  runInNewContext(source.slice(source.indexOf('async function requestStopSound()')), frame);
 
   const existing = chat('Super ABCDEF', ': hello');
   chatRows.push(existing);
@@ -334,4 +332,62 @@ test('chat denylist filters sender names on insert, edit, and settings changes',
   frame.applySettings(mergeSettings());
   assert.equal(newMatch.hidden, false);
   assert.equal(literalMatch.hidden, false);
+});
+
+test('username detection only checks the top-level lobby and game pages reuse the saved name', async () => {
+  const usernameKey = 'play-cs-extension-username';
+  const usernameSource = source.slice(source.indexOf('function parseUsernameFromTopbarButton('),
+    source.indexOf("console.log('CS Macro Extension Loaded')"));
+
+  for (const { url, topLevel, lobby } of [
+    { url: 'https://game.play-cs.com/en/de_dust2/27005/ru', topLevel: true, lobby: false },
+    { url: 'https://game.play-cs.com/en/de_dust2/27092/de', topLevel: true, lobby: false },
+    { url: 'https://play-cs.com/play/27092/de', topLevel: true, lobby: false },
+    { url: 'https://game.cs-online.club/', topLevel: true, lobby: false },
+    { url: 'https://play-cs.com/en/servers', topLevel: false, lobby: false },
+    { url: 'https://play-cs.com/en/servers', topLevel: true, lobby: true },
+    { url: 'https://play-cs.com/en/servers/?page=2', topLevel: true, lobby: true },
+    { url: 'https://play-cs.com/xx/servers', topLevel: true, lobby: true },
+    { url: 'https://play-cs.com/de/servers', topLevel: true, lobby: true },
+    { url: 'https://play-cs.com/en/about', topLevel: true, lobby: false },
+    { url: 'https://www.cs-online.club/', topLevel: true, lobby: false },
+  ]) {
+    const window = { location: new URL(url) };
+    window.top = topLevel ? window : {};
+    let storedUsername = 'Saved player';
+    let topbarReady = false;
+    let queries = 0;
+    let retry;
+    const context = {
+      window,
+      USERNAME_STORAGE_KEY: usernameKey,
+      playerUsername: null,
+      chrome: { storage: { local: {
+        get(key, callback) { callback({ [key]: storedUsername }); },
+        set(values) { storedUsername = values[usernameKey]; },
+      } } },
+      document: { querySelector(selector) {
+        assert.equal(selector, '#topbar-user > button');
+        queries++;
+        return topbarReady ? {
+          cloneNode: () => ({ querySelectorAll: () => [], textContent: ' Lobby player ' }),
+        } : null;
+      } },
+      console: { log() {} },
+      setInterval(callback) { retry = callback; return 1; },
+      clearInterval() { retry = undefined; },
+    };
+    runInNewContext(usernameSource, context);
+    await context.loadStoredUsername();
+    context.startLobbyUsernameDetection();
+    assert.equal(context.playerUsername, 'Saved player');
+    assert.equal(queries, lobby ? 1 : 0, url);
+    assert.equal(Boolean(retry), lobby, url);
+    if (lobby) {
+      topbarReady = true;
+      retry();
+      assert.equal(storedUsername, 'Lobby player');
+      assert.equal(retry, undefined);
+    }
+  }
 });

@@ -26,12 +26,6 @@ Since this extension is currently not on the Chrome Web Store, you will need to 
 5. **Load the extension:**
    Click the **Load unpacked** button in the top-left corner, select the extracted folder (the folder containing the `manifest.json` file), and click **Open**.
 
-## Capture volume diagnostics in Chrome
-
-Open the game tab's DevTools Console and filter for `[CS Audio]`. Refresh the game, then play through a death and respawn. Copy the lines around the volume change, including `settings`, `hud`, `health`, `state`, and `volume-delivery`. A `kill-sound-play` entry marks when the extension attempted to play its own sound.
-
----
-
 ## How to Update
 
 To get the latest features and bug fixes, you will need to update the extension manually:
