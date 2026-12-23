@@ -1,0 +1,3 @@
+.hud-chat-messages .hud-chat-message.cs-play-blocked-chat {
+  display: none !important;
+}

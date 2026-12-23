@@ -195,6 +195,7 @@ test('stopsound reacts once per matching chat message and ignores kill feed entr
       closest(selectors) { return this.matches(selectors) ? this : null; },
       querySelector: field => field in fields ? { textContent: fields[field] } : null,
       querySelectorAll: () => [],
+      classList: { toggle() {} },
     };
   }
   const death = (weapon, headshot = false) => hudRow(deathSelector, {
@@ -251,4 +252,86 @@ test('stopsound reacts once per matching chat message and ignores kill feed entr
   assert.equal(submitted.length, 7);
   addRows(chat(': wow;'));
   assert.equal(submitted.length, 8);
+});
+
+test('chat denylist filters sender names on insert, edit, and settings changes', () => {
+  const { mergeSettings } = runInNewContext(settingsSource + '\n({ mergeSettings })');
+  const blockedMessages = [];
+  const { frame } = gameFrame({
+    Node: { ELEMENT_NODE: 1 },
+    STOP_SOUND_CHAT_MESSAGES: new Set(),
+    console: { log(message) {
+      if (message.endsWith("'s message got blocked")) blockedMessages.push(message);
+    } },
+  });
+  const chatSelector = '.hud-chat-messages .hud-chat-message';
+  const chatRows = [];
+  frame.document.querySelectorAll = selector => selector === chatSelector ? chatRows : [];
+  frame.document.createRange = () => ({
+    setStart(row) { this.row = row; },
+    setEndBefore() {},
+    toString() { return this.row.prefix; },
+  });
+
+  const chat = (sender, message, prefix = '') => {
+    const senderElement = sender === null ? null : { textContent: sender };
+    const row = {
+      nodeType: 1,
+      prefix,
+      senderElement,
+      hidden: false,
+      matches: selectors => selectors.split(', ').includes(chatSelector),
+      closest() { return this; },
+      querySelector(selector) {
+        return selector === '.hud-chat-message-text' ? { textContent: message } : senderElement;
+      },
+      querySelectorAll: () => [],
+      classList: {
+        contains: () => row.hidden,
+        toggle(name, blocked) {
+          assert.equal(name, 'cs-play-blocked-chat');
+          row.hidden = blocked;
+        },
+      },
+    };
+    return row;
+  };
+
+  let onMutations;
+  frame.MutationObserver = class {
+    constructor(callback) { onMutations = callback; }
+    observe() {}
+  };
+  runInNewContext(source.slice(source.indexOf('async function requestStopSound()'),
+    source.indexOf('if (!detectPlayerUsername())')), frame);
+
+  const existing = chat('Super ABCDEF', ': hello');
+  chatRows.push(existing);
+  const settings = mergeSettings({ chatDenylist: [' abc ', 'ABC', '', ' [x] ', null] });
+  assert.deepEqual(Array.from(settings.chatDenylist), ['abc', '[x]']);
+  frame.applySettings(settings);
+  assert.equal(existing.hidden, true);
+
+  const newMatch = chat(null, ': new message', 'aBc player');
+  const literalMatch = chat('Noob [X]', ': hello');
+  const mentionsMatch = chat('Another player', ': hello abc');
+  const notice = chat(null, 'Server notice about ABC');
+  const newRows = [newMatch, literalMatch, mentionsMatch, notice];
+  chatRows.push(...newRows);
+  onMutations([{ target: { nodeType: 1, closest: () => null }, addedNodes: newRows }]);
+  assert.deepEqual(newRows.map(row => row.hidden), [true, true, false, false]);
+  onMutations([{ target: newMatch, addedNodes: [] }]);
+  assert.deepEqual(blockedMessages, [
+    "[CS Macro] Super ABCDEF's message got blocked",
+    "[CS Macro] aBc player's message got blocked",
+    "[CS Macro] Noob [X]'s message got blocked",
+  ]);
+
+  existing.senderElement.textContent = 'Another player';
+  onMutations([{ target: existing, addedNodes: [] }]);
+  assert.equal(existing.hidden, false);
+
+  frame.applySettings(mergeSettings());
+  assert.equal(newMatch.hidden, false);
+  assert.equal(literalMatch.hidden, false);
 });

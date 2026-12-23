@@ -63,6 +63,11 @@
       .info-button:hover, .info-button[aria-expanded="true"] { color: #7dcea0; }
       .info-button:focus-visible { outline: 2px solid #7dcea0; outline-offset: -2px; }
       .display-actions { display: flex; gap: 8px; }
+      .chat-denylist-form, .chat-denylist-item { display: flex; align-items: center; gap: 8px; }
+      .chat-denylist-form .add-btn, .chat-denylist-item .add-btn { width: auto; margin: 0; }
+      .chat-denylist-form input, .chat-denylist-item span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+      .chat-denylist { list-style: none; padding: 0; margin: 0; }
+      .chat-denylist-item { margin-top: 6px; font-size: 13px; }
     </style>
   </head>
   <body>
@@ -210,6 +215,20 @@
       </div>
       <input type="color" id="popup-color" aria-describedby="crosshair-color-help" />
       <p class="feature-help" id="crosshair-color-help" hidden>Changes the color of the crosshair lines.</p>
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">
+        <label for="popup-chat-denylist-name">Chat denylist</label>
+        <button class="info-button" type="button" aria-label="About the chat denylist" aria-controls="chat-denylist-help" aria-expanded="false"><span aria-hidden="true">i</span></button>
+      </div>
+      <form id="chat-denylist-form" class="chat-denylist-form">
+        <input type="text" id="popup-chat-denylist-name" placeholder="Player name or part of it" aria-describedby="chat-denylist-help" spellcheck="false" required />
+        <button type="submit" class="add-btn">Add</button>
+      </form>
+      <p id="chat-denylist-help" class="feature-help" hidden>Hides chat from players whose names contain a listed entry.</p>
+      <ul id="chat-denylist" class="chat-denylist" aria-label="Player names on the denylist"></ul>
+      <p id="chat-denylist-error" role="alert" hidden>Could not save the chat denylist.</p>
     </div>
 
     <script src="settings.js"></script>

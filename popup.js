@@ -11,6 +11,10 @@ const displayControls = Object.keys(DISPLAY_DEFAULTS).map(key => ({
 }));
 const startupCommandsInput = document.getElementById('popup-startup-commands');
 const tabShortcutsInput = document.getElementById('popup-tab-shortcuts');
+const chatDenylistForm = document.getElementById('chat-denylist-form');
+const chatDenylistInput = document.getElementById('popup-chat-denylist-name');
+const chatDenylistList = document.getElementById('chat-denylist');
+const chatDenylistError = document.getElementById('chat-denylist-error');
 const killSoundInput = document.getElementById('popup-kill-sound');
 const stopSoundAfterVipMessageInput = document.getElementById('popup-stop-sound-after-vip-message');
 const volumeControls = [
@@ -51,8 +55,64 @@ async function initPopup() {
     control.value.textContent = settings[control.key];
   }
 
-  // Serialize writes so a slow storage callback cannot restore older slider values.
+  // Serialize writes so each change is applied to the latest saved settings.
   let pendingSave = Promise.resolve();
+  const queueSettingsUpdate = (update) => {
+    const save = pendingSave.then(async () => {
+      const currentSettings = await loadSettings();
+      const updatedSettings = { ...currentSettings, ...update(currentSettings) };
+      await saveSettings(updatedSettings);
+      return updatedSettings;
+    });
+    pendingSave = save.catch(error => console.error('[CS Macro] Could not save settings:', error));
+    return save;
+  };
+
+  const updateChatDenylist = async (update) => {
+    chatDenylistError.hidden = true;
+    try {
+      const updated = await queueSettingsUpdate(current => ({
+        chatDenylist: update(current.chatDenylist),
+      }));
+      renderChatDenylist(updated.chatDenylist);
+      return true;
+    } catch {
+      chatDenylistError.hidden = false;
+      return false;
+    }
+  };
+
+  function renderChatDenylist(entries) {
+    chatDenylistList.replaceChildren();
+    for (const name of entries) {
+      const item = document.createElement('li');
+      item.className = 'chat-denylist-item';
+      const label = document.createElement('span');
+      label.textContent = name;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'add-btn';
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', `Remove ${name} from the chat denylist`);
+      remove.addEventListener('click', () => {
+        void updateChatDenylist(current => current.filter(entry => entry !== name));
+      });
+      item.append(label, remove);
+      chatDenylistList.append(item);
+    }
+  }
+
+  renderChatDenylist(settings.chatDenylist);
+  chatDenylistForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const value = chatDenylistInput.value;
+    const name = value.trim();
+    if (!name) return;
+
+    const saved = await updateChatDenylist(current => normalizeChatDenylist([...current, name]));
+    if (saved && chatDenylistInput.value === value) chatDenylistInput.value = '';
+  });
+
   const updateSettings = () => {
     const changes = {
       pointerSize: Number(sizeInput.value),
@@ -69,11 +129,7 @@ async function initPopup() {
     thicknessVal.textContent = changes.pointerThickness;
     for (const control of displayControls) control.value.textContent = changes[control.key];
     for (const control of volumeControls) control.value.textContent = changes[control.key];
-    pendingSave = pendingSave.then(async () => {
-      const currentSettings = await loadSettings();
-      await saveSettings({ ...currentSettings, ...changes });
-    }).catch(error => console.error('[CS Display] Could not save settings:', error));
-    return pendingSave;
+    void queueSettingsUpdate(() => changes);
   };
 
   sizeInput.addEventListener('input', updateSettings);

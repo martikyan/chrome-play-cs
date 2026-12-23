@@ -93,7 +93,48 @@ function logAudio(event, details, { onChange = false } = {}) {
   console.log('[CS Audio]', Date.now(), entry);
 }
 
+const CHAT_ROW_SELECTOR = '.hud-chat-messages .hud-chat-message';
+let chatDenylist = [];
+
+function updateChatMessageVisibility(row) {
+  let sender = '';
+  if (chatDenylist.length) {
+    const senderElement = row.querySelector(
+      '.hud-chat-message-name, .hud-chat-message-nick, .hud-chat-message-author, .hud-chat-message-sender',
+    );
+    if (senderElement) {
+      sender = senderElement.textContent.trim();
+    } else {
+      // Some rows put the sender in plain text before the colon and message.
+      const message = row.querySelector('.hud-chat-message-text');
+      if (message) {
+        const prefix = document.createRange();
+        prefix.setStart(row, 0);
+        prefix.setEndBefore(message);
+        const text = prefix.toString().trim();
+        if (text.endsWith(':') || message.textContent.trimStart().startsWith(':')) {
+          sender = text.replace(/:\s*$/, '').trim();
+        }
+      }
+    }
+  }
+  const name = sender.toLowerCase();
+  const blocked = chatDenylist.some(entry => name.includes(entry));
+  const blockedClass = 'cs-play-blocked-chat';
+  if (blocked && !row.classList.contains(blockedClass)) {
+    console.log(`[CS Macro] ${sender}'s message got blocked`);
+  }
+  row.classList.toggle(blockedClass, blocked);
+}
+
 function applySettings(settings) {
+  const blockedNames = settings.chatDenylist.map(name => name.toLowerCase());
+  if (blockedNames.length !== chatDenylist.length ||
+      blockedNames.some((name, index) => name !== chatDenylist[index])) {
+    chatDenylist = blockedNames;
+    for (const row of document.querySelectorAll(CHAT_ROW_SELECTOR)) updateChatMessageVisibility(row);
+  }
+
   applyBindings(settings);
   applyPointerStyle(settings);
   applyDisplayFilters(settings);
@@ -405,12 +446,11 @@ async function requestStopSound() {
   }
 }
 
-function observeHudAudio() {
+function observeHud() {
   const deathSelector = '.hud-deaths .hud-death';
-  const chatSelector = '.hud-chat-messages .hud-chat-message';
-  const rowSelector = `${deathSelector}, ${chatSelector}`;
+  const rowSelector = `${deathSelector}, ${CHAT_ROW_SELECTOR}`;
   const checkedKillers = new WeakSet(document.querySelectorAll(deathSelector));
-  const checkedMessages = new WeakSet([...document.querySelectorAll(chatSelector)]
+  const checkedMessages = new WeakSet([...document.querySelectorAll(CHAT_ROW_SELECTOR)]
     .filter(row => row.querySelector('.hud-chat-message-text')?.textContent.trim()));
 
   const observer = new MutationObserver(mutations => {
@@ -438,7 +478,9 @@ function observeHudAudio() {
             killSound.play().catch(error => console.error('[CS Macro] Kill sound playback failed:', error));
           }
         }
-      } else if (row.matches(chatSelector) && !checkedMessages.has(row)) {
+      } else if (row.matches(CHAT_ROW_SELECTOR)) {
+        updateChatMessageVisibility(row);
+        if (checkedMessages.has(row)) continue;
         const message = row.querySelector('.hud-chat-message-text')?.textContent
           .trim().replace(/^:\s*/, '').replace(/;$/, '').trimEnd();
         if (!message) continue;
@@ -452,7 +494,7 @@ function observeHudAudio() {
   observer.observe(document.body, { childList: true, subtree: true, characterData: true });
 }
 
-observeHudAudio();
+observeHud();
 
 console.log('[CS Macro] Initializing player username detection...');
 

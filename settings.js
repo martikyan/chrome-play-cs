@@ -31,6 +31,19 @@ function normalizeVolume(value, fallback) {
   return Number.isFinite(value) ? Math.round(Math.max(0, Math.min(100, value))) : fallback;
 }
 
+function normalizeChatDenylist(entries) {
+  if (!Array.isArray(entries)) return [];
+
+  const names = new Map();
+  for (const entry of entries) {
+    if (typeof entry !== 'string') continue;
+    const name = entry.trim();
+    const key = name.toLowerCase();
+    if (name && !names.has(key)) names.set(key, name);
+  }
+  return [...names.values()];
+}
+
 // These serve as the baseline templates for first-time loads
 const BINDING_TEMPLATES = [
   { id: 'b43b62b64', name: 'Counter Terrorist Standard', sequence: 'b43b62b64', defaultKeys: '9' },
@@ -53,6 +66,7 @@ function getDefaultSettings() {
     ...DISPLAY_DEFAULTS,
     startupCommands: '',
     tabShortcutsEnabled: true,
+    chatDenylist: [],
     playingGameVolume: DEFAULT_PLAYING_GAME_VOLUME,
     deadGameVolume: DEFAULT_DEAD_GAME_VOLUME,
     killSoundEnabled: DEFAULT_KILL_SOUND_ENABLED,
@@ -114,6 +128,7 @@ function mergeSettings(stored) {
     tabShortcutsEnabled: typeof stored.tabShortcutsEnabled === 'boolean'
       ? stored.tabShortcutsEnabled
       : defaults.tabShortcutsEnabled,
+    chatDenylist: normalizeChatDenylist(stored.chatDenylist),
     playingGameVolume: normalizeVolume(stored.playingGameVolume, defaults.playingGameVolume),
     deadGameVolume: normalizeVolume(stored.deadGameVolume, defaults.deadGameVolume),
     killSoundEnabled,
