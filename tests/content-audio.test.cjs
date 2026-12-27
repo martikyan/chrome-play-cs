@@ -177,13 +177,18 @@ test('playing volume updates game and kill sound gain while death volume applies
   assert.deepEqual(submitted, [';echo ready', ';volume 0.5', ';volume 0', ';volume 0.5', ';volume 0']);
 });
 
-test('stopsound reacts once per matching chat message and ignores kill feed entries', () => {
+test('stopsound waits 30 ms once per matching chat message and ignores kill feed entries', () => {
   const engineRequests = [];
+  const pendingTimers = [];
   const { mergeSettings } = runInNewContext(settingsSource + '\n({ mergeSettings })');
   const { frame, input, submitted } = gameFrame({
     chrome: { runtime: { async sendMessage(request) { engineRequests.push(request.command); } } },
     Node: { ELEMENT_NODE: 1 },
     STOP_SOUND_CHAT_MESSAGES: new Set(['h', 'haha', 'beback', 'goodbye', 'comeon', 'wow']),
+    setTimeout(callback, delay) {
+      assert.equal(delay, 30);
+      pendingTimers.push(callback);
+    },
   });
   frame.applySettings(mergeSettings());
   const deathSelector = '.hud-deaths .hud-death';
@@ -229,16 +234,21 @@ test('stopsound reacts once per matching chat message and ignores kill feed entr
   addRows(oldDeath, oldMessage, death('r'), knifeHeadshot, death('r', true), death('j'),
     message, chat(': hello'), chat(': H'), chat(': h; extra'), chat(': ;h'));
   addRows(knifeHeadshot, message, chat(': h; \n'));
+  assert.deepEqual(submitted, []);
   assert.deepEqual(engineRequests, []);
+  for (const callback of pendingTimers.splice(0)) callback();
   assert.deepEqual(submitted, [';stopsound', ';stopsound']);
 
   for (const text of ['haha;', 'beback;', 'goodbye; ', 'comeon;', 'wow;']) {
     addRows(chat(`: ${text}\n`));
   }
+  for (const callback of pendingTimers.splice(0)) callback();
   assert.deepEqual(submitted.slice(2), Array(5).fill(';stopsound'));
 
   input.value = 'draft';
   addRows(chat(': h'));
+  assert.deepEqual(engineRequests, []);
+  for (const callback of pendingTimers.splice(0)) callback();
   assert.equal(input.value, 'draft');
   assert.deepEqual(engineRequests, ['stop_game_sound']);
 
@@ -248,8 +258,10 @@ test('stopsound reacts once per matching chat message and ignores kill feed entr
   addRows(quietMessage);
   frame.applySettings(mergeSettings({ stopSoundAfterVipMessage: true }));
   addRows(quietMessage);
+  assert.equal(pendingTimers.length, 0);
   assert.equal(submitted.length, 7);
   addRows(chat(': wow;'));
+  for (const callback of pendingTimers.splice(0)) callback();
   assert.equal(submitted.length, 8);
 });
 

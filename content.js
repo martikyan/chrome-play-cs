@@ -457,8 +457,10 @@ function observeHud() {
           .trim().replace(/^:\s*/, '').replace(/;$/, '').trimEnd();
         if (!message) continue;
         checkedMessages.add(row);
-        if (stopSoundAfterVipMessage && STOP_SOUND_CHAT_MESSAGES.has(message) && !submitGameCommand('stopsound', true)) {
-          void requestStopSound();
+        if (stopSoundAfterVipMessage && STOP_SOUND_CHAT_MESSAGES.has(message)) {
+          setTimeout(() => {
+            if (!submitGameCommand('stopsound', true)) void requestStopSound();
+          }, 30);
         }
       }
     }
