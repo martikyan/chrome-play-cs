@@ -265,12 +265,17 @@ test('stopsound waits 30 ms once per matching chat message and ignores kill feed
   assert.equal(submitted.length, 8);
 });
 
-test('chat denylist filters sender names on insert, edit, and settings changes', () => {
+test('chat denylist filters sender names and stops recognized VIP sounds with the VIP setting off', () => {
   const { mergeSettings } = runInNewContext(settingsSource + '\n({ mergeSettings })');
   const blockedMessages = [];
-  const { frame } = gameFrame({
+  const pendingTimers = [];
+  const { frame, submitted } = gameFrame({
     Node: { ELEMENT_NODE: 1 },
-    STOP_SOUND_CHAT_MESSAGES: new Set(),
+    STOP_SOUND_CHAT_MESSAGES: new Set(['wow']),
+    setTimeout(callback, delay) {
+      assert.equal(delay, 30);
+      pendingTimers.push(callback);
+    },
     console: { log(message) {
       if (message.endsWith("'s message got blocked")) blockedMessages.push(message);
     } },
@@ -317,20 +322,28 @@ test('chat denylist filters sender names on insert, edit, and settings changes',
 
   const existing = chat('Super ABCDEF', ': hello');
   chatRows.push(existing);
-  const settings = mergeSettings({ chatDenylist: [' abc ', 'ABC', '', ' [x] ', null] });
+  const settings = mergeSettings({
+    chatDenylist: [' abc ', 'ABC', '', ' [x] ', null],
+    stopSoundAfterVipMessage: false,
+  });
   assert.deepEqual(Array.from(settings.chatDenylist), ['abc', '[x]']);
   frame.applySettings(settings);
   assert.equal(existing.hidden, true);
 
-  const newMatch = chat(null, ': new message', 'aBc player');
+  const newMatch = chat(null, ': wow; ', 'aBc player');
   const literalMatch = chat('Noob [X]', ': hello');
   const mentionsMatch = chat('Another player', ': hello abc');
   const notice = chat(null, 'Server notice about ABC');
-  const newRows = [newMatch, literalMatch, mentionsMatch, notice];
+  const unblockedVip = chat('Another player', ': wow; ');
+  const newRows = [newMatch, literalMatch, mentionsMatch, notice, unblockedVip];
   chatRows.push(...newRows);
   onMutations([{ target: { nodeType: 1, closest: () => null }, addedNodes: newRows }]);
-  assert.deepEqual(newRows.map(row => row.hidden), [true, true, false, false]);
+  assert.deepEqual(newRows.map(row => row.hidden), [true, true, false, false, false]);
   onMutations([{ target: newMatch, addedNodes: [] }]);
+  assert.deepEqual(submitted, []);
+  assert.equal(pendingTimers.length, 1);
+  pendingTimers[0]();
+  assert.deepEqual(submitted, [';stopsound']);
   assert.deepEqual(blockedMessages, [
     "[CS Macro] Super ABCDEF's message got blocked",
     "[CS Macro] aBc player's message got blocked",

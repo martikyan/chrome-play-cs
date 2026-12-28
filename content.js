@@ -114,6 +114,7 @@ function updateChatMessageVisibility(row) {
     console.log(`[CS Macro] ${sender}'s message got blocked`);
   }
   row.classList.toggle(blockedClass, blocked);
+  return blocked;
 }
 
 function applySettings(settings) {
@@ -451,13 +452,13 @@ function observeHud() {
           }
         }
       } else if (row.matches(CHAT_ROW_SELECTOR)) {
-        updateChatMessageVisibility(row);
+        const blocked = updateChatMessageVisibility(row);
         if (checkedMessages.has(row)) continue;
         const message = row.querySelector('.hud-chat-message-text')?.textContent
           .trim().replace(/^:\s*/, '').replace(/;$/, '').trimEnd();
         if (!message) continue;
         checkedMessages.add(row);
-        if (stopSoundAfterVipMessage && STOP_SOUND_CHAT_MESSAGES.has(message)) {
+        if ((blocked || stopSoundAfterVipMessage) && STOP_SOUND_CHAT_MESSAGES.has(message)) {
           setTimeout(() => {
             if (!submitGameCommand('stopsound', true)) void requestStopSound();
           }, 30);
