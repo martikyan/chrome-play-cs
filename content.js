@@ -132,8 +132,10 @@ function applySettings(settings) {
   playingGameVolume = settings.playingGameVolume;
   deadGameVolume = settings.deadGameVolume;
   killSoundEnabled = settings.killSoundEnabled;
+  if (!killSoundEnabled) lastKillSoundAt = null;
   stopSoundAfterVipMessage = settings.stopSoundAfterVipMessage;
-  killSound.volume = (settings.killSoundVolume / 100) * (playingGameVolume / 100);
+  killSoundVolume = (settings.killSoundVolume / 100) * (playingGameVolume / 100);
+  if (currentKillSound) currentKillSound.volume = killSoundVolume;
   updateGameState();
 }
 
@@ -260,9 +262,36 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   applySettings(mergeSettings(changes[SETTINGS_STORAGE_KEY].newValue));
 });
 
-const soundUrl = chrome.runtime.getURL('nintendo_switch.mp3');
-console.log('[CS Macro] Sound URL resolved to:', soundUrl);
-const killSound = new Audio(soundUrl);
+const KILL_SOUND_STREAK_WINDOW_MS = 1000;
+const killSounds = [
+  'kill-sounds/nintendo-switch-semitones-0.wav',
+  'kill-sounds/nintendo-switch-semitones-1.wav',
+  'kill-sounds/nintendo-switch-semitones-2.wav',
+  'kill-sounds/nintendo-switch-semitones-3.wav',
+].map(path => new Audio(chrome.runtime.getURL(path)));
+let currentKillSound = null;
+let killSoundVolume = 1;
+let lastKillSoundAt = null;
+let killSoundPitch = 0;
+
+function playKillSound() {
+  const now = performance.now();
+  killSoundPitch = lastKillSoundAt !== null && now - lastKillSoundAt <= KILL_SOUND_STREAK_WINDOW_MS
+    ? Math.min(killSoundPitch + 1, killSounds.length - 1)
+    : 0;
+  lastKillSoundAt = now;
+
+  if (currentKillSound && !currentKillSound.paused) currentKillSound.pause();
+  const sound = killSounds[killSoundPitch];
+  currentKillSound = sound;
+  sound.currentTime = 0;
+  sound.volume = killSoundVolume;
+  sound.play().catch(error => {
+    if (error.name !== 'AbortError') {
+      console.error('[CS Macro] Kill sound playback failed:', error);
+    }
+  });
+}
 
 function isPlaying() {
   const healthElements = document.querySelectorAll(
@@ -448,7 +477,7 @@ function observeHud() {
         if (killer && !checkedKillers.has(row)) {
           checkedKillers.add(row);
           if (killSoundEnabled && playerUsername && killer.toLowerCase().includes(playerUsername.toLowerCase())) {
-            killSound.play().catch(error => console.error('[CS Macro] Kill sound playback failed:', error));
+            playKillSound();
           }
         }
       } else if (row.matches(CHAT_ROW_SELECTOR)) {

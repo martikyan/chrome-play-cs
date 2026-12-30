@@ -21,7 +21,7 @@ function gameFrame(settings = {}) {
     pendingStartupCommands: null,
     playingGameVolume: 70,
     deadGameVolume: 10,
-    killSound: { volume: 1 },
+    currentKillSound: null,
     stopSoundAfterVipMessage: false,
     gameAudioAvailableSince: null,
     notPlayingSince: null,
@@ -164,17 +164,132 @@ test('playing volume updates game and kill sound gain while death volume applies
   assert.equal(settings.deadGameVolume, 0);
 
   const { frame, submitted, updateAfter } = gameFrame();
+  const sound = { volume: 1 };
+  frame.currentKillSound = sound;
   frame.applySettings(settings);
   updateAfter(1000);
-  assert.equal(frame.killSound.volume, 0.16);
+  assert.equal(sound.volume, 0.16);
   frame.applySettings({ ...settings, playingGameVolume: 0 });
-  assert.equal(frame.killSound.volume, 0);
+  assert.equal(sound.volume, 0);
   frame.applySettings(settings);
   frame.isPlaying = () => false;
   updateAfter(0);
   updateAfter(2000);
   await flushVolume();
   assert.deepEqual(submitted, [';echo ready', ';volume 0.5', ';volume 0', ';volume 0.5', ';volume 0']);
+});
+
+function killSoundFrame(shouldFailPlayback = () => false) {
+  const played = [];
+  const errors = [];
+  let now = 0;
+  let onMutations;
+  const deathSelector = '.hud-deaths .hud-death';
+  const { frame } = gameFrame({
+    playerUsername: 'Player',
+    performance: { now: () => now },
+    Node: { ELEMENT_NODE: 1 },
+    Audio: class {
+      constructor(src) {
+        this.src = src;
+        this.paused = true;
+      }
+      pause() { this.paused = true; }
+      async play() {
+        assert.ok(!played.length || played.at(-1).sound.paused);
+        assert.equal(this.currentTime, 0);
+        played.push({ sound: this, volume: this.volume });
+        if (shouldFailPlayback()) throw new Error('Playback failed');
+        this.paused = false;
+        this.currentTime = 0.1;
+      }
+    },
+    MutationObserver: class {
+      constructor(callback) { onMutations = callback; }
+      observe() {}
+    },
+    console: { log() {}, error(message) { errors.push(message); } },
+  });
+  frame.chrome.runtime.getURL = path => path;
+  frame.document.querySelectorAll = () => [];
+  runInNewContext(source.slice(source.indexOf('const KILL_SOUND_STREAK_WINDOW_MS'), source.indexOf('function isPlaying()')), frame);
+  runInNewContext(source.slice(source.indexOf('async function requestStopSound()')), frame);
+
+  function death(killer = 'PLAYER') {
+    return {
+      nodeType: 1,
+      matches: selector => selector === deathSelector || selector.startsWith(deathSelector + ','),
+      querySelector: () => ({ textContent: killer }),
+      querySelectorAll: () => [],
+    };
+  }
+
+  function addKills(at, ...rows) {
+    now = at;
+    onMutations([{ target: { nodeType: 1, closest: () => null }, addedNodes: rows }]);
+  }
+
+  return { frame, played, errors, death, addKills };
+}
+
+test('two player kills in one kill-feed update leave the one-semitone clip playing', () => {
+  const { mergeSettings } = runInNewContext(settingsSource + '\n({ mergeSettings })');
+  const { frame, played, death, addKills } = killSoundFrame();
+  frame.applySettings(mergeSettings());
+
+  addKills(0, death(), death());
+
+  const [original, raised] = played.map(({ sound }) => sound);
+  assert.deepEqual(played.map(({ sound }) => sound.src), [
+    'kill-sounds/nintendo-switch-semitones-0.wav',
+    'kill-sounds/nintendo-switch-semitones-1.wav',
+  ]);
+  assert.equal(original.paused, true);
+  assert.equal(raised.paused, false);
+});
+
+test('rapid player kills restart the sound up to three semitones higher with a 1000 ms window', async () => {
+  const { mergeSettings } = runInNewContext(settingsSource + '\n({ mergeSettings })');
+  let failPlayback = false;
+  const { frame, played, errors, death, addKills } = killSoundFrame(() => failPlayback);
+  const settings = mergeSettings({ playingGameVolume: 50, killSoundVolume: 60 });
+  frame.applySettings(settings);
+  const firstKill = death();
+  addKills(0, firstKill);
+  addKills(50, firstKill, death('Someone else'), death());
+  addKills(1050, death(), death());
+  addKills(2050, death(), death());
+  addKills(2700, firstKill, death('Someone else'));
+  addKills(3051, death());
+
+  const base = 'kill-sounds/nintendo-switch-semitones-0.wav';
+  const highestPitch = 'kill-sounds/nintendo-switch-semitones-3.wav';
+  assert.deepEqual(played.map(({ sound }) => sound.src), [
+    base, 'kill-sounds/nintendo-switch-semitones-1.wav',
+    'kill-sounds/nintendo-switch-semitones-2.wav', highestPitch,
+    highestPitch, highestPitch, base,
+  ]);
+  assert.equal(played[4].sound, played[5].sound);
+  assert.ok(played.every(({ volume }) => volume === 0.3));
+
+  addKills(4052, death());
+  assert.equal(played.at(-1).sound, played[0].sound);
+
+  frame.applySettings({ ...settings, killSoundVolume: 20, killSoundEnabled: false });
+  assert.equal(played.at(-1).sound.volume, 0.1);
+  addKills(4100, death());
+  assert.equal(played.length, 8);
+  frame.applySettings(settings);
+
+  failPlayback = true;
+  addKills(4150, death());
+  const failedSound = played.at(-1).sound;
+  assert.equal(failedSound.src, base);
+  await flushVolume();
+  assert.deepEqual(errors, ['[CS Macro] Kill sound playback failed:']);
+  failPlayback = false;
+  addKills(5151, death());
+  assert.equal(played.at(-1).sound, failedSound);
 });
 
 test('stopsound waits 30 ms once per matching chat message and ignores kill feed entries', () => {

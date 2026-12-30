@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CS Play Macro & Launcher",
-  "version": "1.10.1",
+  "version": "1.11.0",
   "description": "Binds keys for play-cs.com",
   "background": {
     "service_worker": "background.js"
@@ -29,7 +29,10 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "nintendo_switch.mp3"
+        "kill-sounds/nintendo-switch-semitones-0.wav",
+        "kill-sounds/nintendo-switch-semitones-1.wav",
+        "kill-sounds/nintendo-switch-semitones-2.wav",
+        "kill-sounds/nintendo-switch-semitones-3.wav"
       ],
       "matches": ["*://*.play-cs.com/*", "*://*.cs-online.club/*"]
     }
